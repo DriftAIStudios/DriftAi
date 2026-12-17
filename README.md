@@ -1,5 +1,9 @@
 # Drift
 
+The current app is [`frontend/`](frontend/README.md), with its server in [`backend/`](backend/README.md). Owners enter their own numbers and ask an eight-bot advisory board.
+
+The rest of this page covers the first version, a café-only simulator in `web/` and `api/`.
+
 An economics simulator for a small café. Move the price, ad spend and wage, and see how far your profit sits from the best you could do. An AI coach explains the gap and gives you one thing to try.
 
 ## Run it

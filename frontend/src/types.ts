@@ -1,0 +1,80 @@
+export type BusinessType = 'cafe' | 'retail_shop' | 'salon_service' | 'fitness_studio' | 'other'
+
+export interface Inputs {
+  monthly_rent: number
+  hourly_wage: number
+  shift_hours: number
+  capacity_per_worker: number
+  avg_price: number
+  unit_cost: number
+  baseline_daily_demand: number
+  baseline_price: number
+  price_elasticity: number
+  daily_ad_spend: number
+  ad_sensitivity: number
+}
+
+export interface Template { business_type: BusinessType; name: string; unit: string; inputs: Inputs }
+
+export interface CurvePoint { price: number; demand: number; workers: number; revenue: number; total_cost: number; net_profit: number }
+export interface LaborCliff { price: number; workers_below: number; workers_above: number; profit_jump: number }
+export type Warning = 'price_below_unit_cost' | 'break_even_above_team_capacity' | 'optimal_price_at_search_limit'
+
+/** One plan's numbers, without the chart data. */
+export interface Metrics {
+  daily_fixed_cost: number
+  demand: number
+  workers_needed: number
+  worker_utilization: number
+  daily_labor_cost: number
+  daily_variable_cost: number
+  total_daily_cost: number
+  daily_revenue: number
+  gross_margin_pct: number
+  net_daily_profit: number
+  monthly_net_profit: number
+  break_even_units: number
+  optimal_price: number
+  optimal_daily_profit: number
+  drift_gap: number
+  hiring_cliff_warning: boolean
+  strain_warning: boolean
+  next_test: { price: number; net_daily_profit: number; daily_gain: number }
+  warnings: Warning[]
+}
+export interface Simulation extends Metrics { labor_cliffs: LaborCliff[]; curve_points: CurvePoint[] }
+
+export interface Delta {
+  monthly_profit_delta: number
+  daily_volume_delta: number
+  workers_delta: number
+  break_even_delta: number
+  gross_margin_delta: number
+  drift_gap_delta: number
+}
+export interface Comparison { plan_a: Metrics; plan_b: Metrics; delta: Delta }
+
+export type SpecialistId = 'finance_bot' | 'analyst_bot' | 'marketing_bot' | 'ops_bot' | 'risk_bot' | 'supply_chain_bot' | 'cx_bot'
+export type BotId = SpecialistId | 'cfo_bot'
+export interface Bot { bot_id: BotId; name: string; role: string; color: string; icon: string; focus: string }
+
+export interface QuickAction { label: string; suggested_inputs: Partial<Inputs> }
+export interface ChatReply { bot_id: BotId; role: string; reply: string; quick_actions: QuickAction[] }
+
+export type Status = 'good' | 'watch' | 'alert'
+export type Verdict = 'approve' | 'revise' | 'caution'
+export type RiskCategory =
+  | 'labor_cliff' | 'elasticity_loss' | 'margin_squeeze' | 'ad_diminishing_returns' | 'cash_flow_risk' | 'supplier_cost_risk' | 'service_strain'
+export interface Opinion { bot_id: SpecialistId; role: string; status: Status; take: string }
+export interface Memo {
+  memo_title: string
+  verdict: Verdict
+  executive_summary: string
+  bot_opinions: Opinion[]
+  top_hidden_risk: { category: RiskCategory; detail: string }
+  estimated_monthly_upside: number
+  action_steps: string[]
+}
+
+export type PlanKey = 'A' | 'B'
+export interface Plans { A: Inputs; B: Inputs }
