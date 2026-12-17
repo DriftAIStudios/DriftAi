@@ -1,10 +1,25 @@
 /** Talks to the Drift server if VITE_API_URL is set, and falls back to the built-in engine if it is not, or stops answering. */
 import * as bots from './fallbackBots.ts'
 import * as engine from './fallbackEngine.ts'
-import type { Bot, BotId, BusinessType, ChatReply, Comparison, Inputs, Memo, Metrics, Plans, Simulation, Template } from './types.ts'
+import type {
+  Bot,
+  BotId,
+  BusinessType,
+  CalendarEvent,
+  CalendarEventInput,
+  ChatReply,
+  Comparison,
+  Inputs,
+  Memo,
+  Metrics,
+  Plans,
+  Simulation,
+  Template,
+} from './types.ts'
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '')
 const RETRY_AFTER = 15_000
+const CALENDAR_STORAGE_KEY = 'drift-calendar-events'
 
 export type Link = 'built-in' | 'connected' | 'lost'
 let link: Link = 'built-in'
@@ -27,22 +42,37 @@ const sessionId = (() => {
 })()
 
 /** Rejects only when `signal` aborts. Any server trouble gives the local answer instead. */
-async function ask<T>(path: string, body: unknown, local: () => T, { timeout = 5_000, signal }: { timeout?: number; signal?: AbortSignal } = {}): Promise<T> {
+async function ask<T>(
+  path: string,
+  body: unknown,
+  local: () => T,
+  { timeout = 5_000, signal, method }: { timeout?: number; signal?: AbortSignal; method?: 'GET' | 'POST' | 'PUT' | 'DELETE' } = {},
+): Promise<T> {
   if (!BASE || Date.now() < quietUntil) return local()
+  const httpMethod = method ?? (body !== null && body !== undefined ? 'POST' : 'GET')
   try {
     const response = await fetch(BASE + path, {
-      method: body ? 'POST' : 'GET', headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
+      method: httpMethod,
+      headers: body !== null && body !== undefined ? { 'content-type': 'application/json' } : undefined,
+      body: body !== null && body !== undefined ? JSON.stringify(body) : undefined,
       signal: AbortSignal.any([AbortSignal.timeout(timeout), ...(signal ? [signal] : [])]),
     })
     if (!response.ok) throw new Error(`${path} answered ${response.status}`)
+    if (response.status === 204) {
+      setLink('connected')
+      return local()
+    }
     const data = (await response.json()) as T
     setLink('connected')
     return data
   } catch (e) {
     if (signal?.aborted) throw e
     console.warn('Using the built-in engine:', e)
-    quietUntil = Date.now() + RETRY_AFTER
-    setLink('lost')
+    // Do not poison the whole API link on 404/405 for optional /api/calendar endpoints
+    if (!path.startsWith('/api/calendar')) {
+      quietUntil = Date.now() + RETRY_AFTER
+      setLink('lost')
+    }
     return local()
   }
 }
@@ -70,3 +100,33 @@ export const brief = (business_name: string, business_type: BusinessType, a: [In
   ask<Memo>('/api/decision-brief', {
     session_id: sessionId, business_name, business_type, plan_a_inputs: a[0], plan_a_metrics: a[1], plan_b_inputs: b?.[0] ?? null, plan_b_metrics: b?.[1] ?? null,
   }, () => bots.council(a[0], b?.[0]), { timeout: 120_000 })
+
+// ───────── Calendar API (graceful localStorage fallback until /api/calendar is added to backend/main.py) ─────────
+
+export function readLocalCalendar(): CalendarEvent[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CALENDAR_STORAGE_KEY) ?? 'null')
+    if (!Array.isArray(raw)) return []
+    return raw.filter((e): e is CalendarEvent => !!e && typeof e.id === 'string' && typeof e.date === 'string' && typeof e.title === 'string' && typeof e.amount === 'number')
+  } catch {
+    return []
+  }
+}
+
+export function writeLocalCalendar(events: CalendarEvent[]): void {
+  try {
+    localStorage.setItem(CALENDAR_STORAGE_KEY, JSON.stringify(events))
+  } catch { /* private browsing */ }
+}
+
+export const listCalendarEvents = () =>
+  ask<CalendarEvent[]>(`/api/calendar?session_id=${encodeURIComponent(sessionId)}`, null, readLocalCalendar, { method: 'GET' })
+
+export const createCalendarEvent = (input: CalendarEventInput, localEvent: CalendarEvent) =>
+  ask<CalendarEvent>('/api/calendar', { session_id: sessionId, ...input }, () => localEvent, { method: 'POST' })
+
+export const updateCalendarEvent = (id: string, input: CalendarEventInput, localEvent: CalendarEvent) =>
+  ask<CalendarEvent>(`/api/calendar/${encodeURIComponent(id)}`, { session_id: sessionId, ...input }, () => localEvent, { method: 'PUT' })
+
+export const deleteCalendarEvent = (id: string) =>
+  ask<{ ok: boolean }>(`/api/calendar/${encodeURIComponent(id)}`, null, () => ({ ok: true }), { method: 'DELETE' })

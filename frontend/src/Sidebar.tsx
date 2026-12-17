@@ -1,6 +1,8 @@
-import { ChartSpline, Moon, Search, SquarePen, Sun, X } from 'lucide-react'
+import { CalendarDays, ChartSpline, HelpCircle, Home, Moon, Search, SquarePen, Sun, X } from 'lucide-react'
 import { useState } from 'react'
+import DriftLogo from './DriftLogo.tsx'
 import { titleOf, type Note } from './notes.ts'
+import type { AppView } from './types.ts'
 
 const day = (t: number) => new Date(t).toDateString()
 function groupOf(t: number) {
@@ -16,50 +18,66 @@ interface Props {
   openId: string | null
   onOpen: (id: string | null) => void
   onNew: () => void
+  onNavigate: (view: AppView) => void
   light: boolean
   onTheme: () => void
-  /** Phones and small screens show this over the page. */
   shown: boolean
   onHide: () => void
+  calendarCount: number
 }
 
-export default function Sidebar({ notes, openId, onOpen, onNew, light, onTheme, shown, onHide }: Props) {
+export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, light, onTheme, shown, onHide, calendarCount }: Props) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const found = notes.filter(n => !q || `${n.title}\n${n.body}`.toLowerCase().includes(q)).sort((a, b) => b.created - a.created)
   const groups = new Map<string, Note[]>()
   for (const n of found) groups.set(groupOf(n.created), [...(groups.get(groupOf(n.created)) ?? []), n])
-  const row = (on: boolean) => `flex min-h-10 w-full items-center gap-2.5 rounded-full px-3 text-left pointer-coarse:min-h-11 ${on ? 'bg-raised text-ink' : 'text-soft hover:bg-raised hover:text-ink'}`
+  const row = (on: boolean) => `flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors pointer-coarse:min-h-11 ${on ? 'bg-surface-2 text-ink border border-line' : 'border border-transparent text-soft hover:bg-surface-2 hover:text-ink'}`
   return (
     <>
-      {shown && <div className="fixed inset-0 z-30 bg-black/50 xl:hidden" onClick={onHide} />}
-      <aside aria-label="Notes" className={`flex min-h-0 flex-col gap-1 border-r border-line bg-bg p-3 max-xl:fixed max-xl:inset-y-0 max-xl:left-0 max-xl:z-40 max-xl:w-[280px] ${shown ? 'pop' : 'max-xl:hidden'}`}>
-        <div className="flex h-11 items-center justify-between pl-2">
-          <h1 className="flex items-center gap-2 text-lg font-medium tracking-tight">
-            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="2.25" aria-hidden><path d="M3 19C7 19 8 6 12.5 6S17 14 21 14" /><circle cx="12.5" cy="6" r="2.5" fill="var(--peak)" stroke="none" /></svg>
-            Drift
-          </h1>
+      {shown && <div className="fixed inset-0 z-30 bg-black/60 xl:hidden" onClick={onHide} />}
+      <aside aria-label="Workspace navigation" className={`flex min-h-0 flex-col gap-1 border-r border-line bg-bg p-3 max-xl:fixed max-xl:inset-y-0 max-xl:left-0 max-xl:z-40 max-xl:w-[272px] ${shown ? 'pop' : 'max-xl:hidden'}`}>
+        <div className="flex h-11 items-center justify-between pl-1.5">
+          <button type="button" onClick={() => onNavigate('landing')} title="Back to Overview" className="focus-visible:outline-none">
+            <DriftLogo size={20} />
+          </button>
           <div className="flex">
-            <button type="button" onClick={onTheme} aria-label={light ? 'Use dark mode' : 'Use light mode'} className="grid size-11 place-items-center rounded-full text-soft hover:text-ink">{light ? <Moon size={17} /> : <Sun size={17} />}</button>
-            <button type="button" onClick={onHide} aria-label="Close the menu" className="grid size-11 place-items-center rounded-full text-soft hover:text-ink xl:hidden"><X size={18} /></button>
+            <button type="button" onClick={onTheme} aria-label={light ? 'Use dark mode' : 'Use light mode'} className="grid size-9 place-items-center rounded-lg text-soft hover:bg-surface-2 hover:text-ink">{light ? <Moon size={16} /> : <Sun size={16} />}</button>
+            <button type="button" onClick={onHide} aria-label="Close the menu" className="grid size-9 place-items-center rounded-lg text-soft hover:bg-surface-2 hover:text-ink xl:hidden"><X size={17} /></button>
           </div>
         </div>
-        <button type="button" onClick={onNew} className={row(false)}><SquarePen size={17} aria-hidden /> New note</button>
-        <button type="button" aria-current={openId === null ? 'page' : undefined} onClick={() => onOpen(null)} className={row(openId === null)}><ChartSpline size={17} aria-hidden /> My numbers</button>
-        <label className="mt-1 flex h-10 items-center gap-2.5 rounded-full border border-line px-3 text-faint focus-within:border-rail pointer-coarse:h-11">
-          <Search size={16} aria-hidden /><span className="sr-only">Search notes</span>
-          <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search notes" className="min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-faint" />
+
+        <div className="mt-1 space-y-0.5">
+          <button type="button" onClick={() => onNavigate('landing')} className={row(false)}><Home size={15} aria-hidden /> Overview</button>
+          <button type="button" aria-current={openId === null ? 'page' : undefined} onClick={() => onOpen(null)} className={row(openId === null)}><ChartSpline size={15} aria-hidden /> Simulator</button>
+          <button type="button" onClick={() => onNavigate('calendar')} className={row(false)}>
+            <CalendarDays size={15} aria-hidden />
+            <span className="flex-1">Calendar</span>
+            {calendarCount > 0 && <span className="num border border-line bg-surface-1 px-1.5 py-0.5 text-[10px] text-faint">{calendarCount}</span>}
+          </button>
+          <button type="button" onClick={() => onNavigate('how-it-works')} className={row(false)}><HelpCircle size={15} aria-hidden /> How it works</button>
+        </div>
+
+        <div className="my-2 border-t border-line" />
+
+        <div className="flex items-center justify-between px-2 pb-1">
+          <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">Notes</span>
+          <button type="button" onClick={onNew} className="inline-flex items-center gap-1 text-[11.5px] text-soft hover:text-ink"><SquarePen size={13} aria-hidden /> New</button>
+        </div>
+        <label className="flex h-9 items-center gap-2 rounded-lg border border-line bg-surface-1 px-2.5 text-faint focus-within:border-rail pointer-coarse:h-11">
+          <Search size={14} aria-hidden /><span className="sr-only">Search notes</span>
+          <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search notes" className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink outline-none placeholder:text-faint" />
         </label>
         <nav aria-label="Your notes" className="scroll-thin mt-2 min-h-0 flex-1 overflow-y-auto">
-          {found.length === 0 && <p className="px-3 py-2 text-[13px] leading-relaxed text-faint">{q ? 'No notes match that.' : 'No notes yet. Jot down a call or an idea, and Drift adds the numbers.'}</p>}
+          {found.length === 0 && <p className="px-2 py-2 text-[12px] leading-relaxed text-faint">{q ? 'No notes match that.' : 'No notes yet. Jot down a call or idea, and Drift attaches your numbers.'}</p>}
           {[...groups].map(([name, list]) => (
             <div key={name} className="mb-3">
-              <h2 className="px-3 pb-1 pt-1.5 text-xs text-faint">{name}</h2>
+              <h2 className="px-2 pb-1 pt-1.5 font-mono text-[10px] uppercase tracking-[0.07em] text-faint">{name}</h2>
               {list.map(n => <button key={n.id} type="button" aria-current={n.id === openId ? 'page' : undefined} onClick={() => onOpen(n.id)} className={row(n.id === openId)}><span className="truncate">{titleOf(n)}</span></button>)}
             </div>
           ))}
         </nav>
-        <p className="px-3 pb-1 text-xs leading-relaxed text-faint">Notes are saved only in this browser.</p>
+        <p className="border-t border-line px-2 pt-2.5 text-[11px] leading-relaxed text-faint">Saved locally in this browser. Syncs when API is configured.</p>
       </aside>
     </>
   )

@@ -1,5 +1,5 @@
-import { CircleAlert, CircleCheck, Eye, Printer, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { CalendarPlus, CircleAlert, CircleCheck, Eye, Printer, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Bot, Memo, RiskCategory, Status, Verdict } from './types.ts'
 import { BotIcon, Pill, botStyle, usd } from './ui.tsx'
@@ -13,15 +13,26 @@ const RISK: Record<RiskCategory, string> = {
 
 export interface Brief { memo: Memo; business: string; about: string; date: Date }
 
-export default function DecisionBriefModal({ brief: { memo, business, about, date }, bots, onClose }: { brief: Brief; bots: Bot[]; onClose: () => void }) {
+export default function DecisionBriefModal({
+  brief: { memo, business, about, date },
+  bots,
+  onClose,
+  onScheduleBrief,
+}: {
+  brief: Brief
+  bots: Bot[]
+  onClose: () => void
+  onScheduleBrief?: (memo: Memo) => void
+}) {
   const closeButton = useRef<HTMLButtonElement>(null), close = useRef(onClose)
+  const [scheduled, setScheduled] = useState(false)
   close.current = onClose
   useEffect(() => {
     const root = document.getElementById('root')!, before = document.activeElement as HTMLElement | null, title = document.title
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
     root.inert = true
     document.body.style.overflow = 'hidden'
-    document.title = `Drift brief, ${business}` // the default name for the saved PDF
+    document.title = `Drift brief, ${business}`
     closeButton.current?.focus()
     addEventListener('keydown', onKey)
     return () => {
@@ -36,11 +47,25 @@ export default function DecisionBriefModal({ brief: { memo, business, about, dat
   const cfo = bots.find(b => b.bot_id === 'cfo_bot')
 
   return createPortal(
-    <div className="brief fixed inset-0 z-50 overflow-y-auto bg-black/60 p-3 sm:p-8" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="memo-title" className="paper mx-auto max-w-[860px] rounded-[28px] bg-panel p-5 text-ink shadow-2xl sm:p-8 print:text-black">
-        <div className="no-print mb-4 flex items-center justify-between">
-          <button type="button" onClick={() => window.print()} className="flex h-11 items-center gap-2 rounded-full bg-cta px-4 font-medium text-cta-ink hover:opacity-90"><Printer size={16} aria-hidden /> Print or save PDF</button>
-          <button ref={closeButton} type="button" onClick={onClose} aria-label="Close the brief" className="grid size-11 place-items-center rounded-full text-soft hover:bg-raised hover:text-ink"><X size={20} /></button>
+    <div className="brief fixed inset-0 z-50 overflow-y-auto bg-black/75 p-3 backdrop-blur-xs sm:p-8" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-labelledby="memo-title" className="paper mx-auto max-w-[860px] rounded-[20px] border border-line bg-panel p-5 text-ink shadow-2xl sm:p-8 print:text-black">
+        <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => window.print()} className="flex h-10 items-center gap-2 rounded-full bg-cta px-4 text-[13px] font-medium text-cta-ink hover:opacity-90">
+              <Printer size={15} aria-hidden /> Print or save PDF
+            </button>
+            {onScheduleBrief && (
+              <button
+                type="button"
+                disabled={scheduled}
+                onClick={() => { onScheduleBrief(memo); setScheduled(true) }}
+                className="flex h-10 items-center gap-2 rounded-full border border-rail bg-raised px-4 text-[13px] font-medium text-ink transition-colors hover:border-ink disabled:opacity-60"
+              >
+                <CalendarPlus size={15} aria-hidden /> {scheduled ? 'Scheduled to Calendar' : 'Schedule steps to Calendar'}
+              </button>
+            )}
+          </div>
+          <button ref={closeButton} type="button" onClick={onClose} aria-label="Close the brief" className="grid size-10 place-items-center rounded-full text-soft hover:bg-raised hover:text-ink"><X size={19} /></button>
         </div>
 
         <header className="border-b-2 border-ink pb-4 print:pb-2">

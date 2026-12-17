@@ -78,3 +78,18 @@ export interface Memo {
 
 export type PlanKey = 'A' | 'B'
 export interface Plans { A: Inputs; B: Inputs }
+
+export type CalendarCategory = 'revenue' | 'payroll' | 'rent' | 'supplier' | 'marketing' | 'decision'
+export interface CalendarEvent {
+  id: string
+  date: string // YYYY-MM-DD
+  title: string
+  category: CalendarCategory
+  /** Positive for cash inflows, negative for outflows, 0 for planning milestones. */
+  amount: number
+  notes?: string
+  source?: 'manual' | 'simulator' | 'brief'
+}
+export type CalendarEventInput = Omit<CalendarEvent, 'id'>
+
+export type AppView = 'landing' | 'simulator' | 'calendar' | 'how-it-works'
