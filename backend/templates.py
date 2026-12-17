@@ -29,7 +29,7 @@ TEMPLATES = {
         "name": "Salon or personal service",
         "unit": "appointment",
         "inputs": Inputs(
-            monthly_rent=4200, hourly_wage=22, shift_hours=8, capacity_per_worker=7,
+            monthly_rent=4200, hourly_wage=22, shift_hours=8, capacity_per_worker=8,
             avg_price=65, baseline_price=65, unit_cost=8, baseline_daily_demand=18,
             price_elasticity=2.0, daily_ad_spend=25, ad_sensitivity=0.25,
         ),
@@ -38,7 +38,7 @@ TEMPLATES = {
         "name": "Gym or fitness studio",
         "unit": "class visit",
         "inputs": Inputs(
-            monthly_rent=7500, hourly_wage=28, shift_hours=6, capacity_per_worker=40,
+            monthly_rent=7500, hourly_wage=28, shift_hours=6, capacity_per_worker=45,
             avg_price=20, baseline_price=20, unit_cost=2, baseline_daily_demand=75,
             price_elasticity=1.8, daily_ad_spend=35, ad_sensitivity=0.6,
         ),

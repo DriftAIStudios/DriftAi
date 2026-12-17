@@ -53,7 +53,7 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
           <button type="button" onClick={() => onNavigate('calendar')} className={row(false)}>
             <CalendarDays size={15} aria-hidden />
             <span className="flex-1">Calendar</span>
-            {calendarCount > 0 && <span className="num border border-line bg-surface-1 px-1.5 py-0.5 text-[10px] text-faint">{calendarCount}</span>}
+            {calendarCount > 0 && <span className="num border border-line bg-surface-1 px-1.5 py-0.5 text-[12px] text-faint">{calendarCount}</span>}
           </button>
           <button type="button" onClick={() => onNavigate('how-it-works')} className={row(false)}><HelpCircle size={15} aria-hidden /> How it works</button>
         </div>
@@ -61,8 +61,8 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
         <div className="my-2 border-t border-line" />
 
         <div className="flex items-center justify-between px-2 pb-1">
-          <span className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">Notes</span>
-          <button type="button" onClick={onNew} className="inline-flex items-center gap-1 text-[11.5px] text-soft hover:text-ink"><SquarePen size={13} aria-hidden /> New</button>
+          <span className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Notes</span>
+          <button type="button" onClick={onNew} className="inline-flex items-center gap-1 text-[12px] text-soft hover:text-ink"><SquarePen size={13} aria-hidden /> New</button>
         </div>
         <label className="flex h-9 items-center gap-2 rounded-lg border border-line bg-surface-1 px-2.5 text-faint focus-within:border-rail pointer-coarse:h-11">
           <Search size={14} aria-hidden /><span className="sr-only">Search notes</span>
@@ -72,12 +72,12 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
           {found.length === 0 && <p className="px-2 py-2 text-[12px] leading-relaxed text-faint">{q ? 'No notes match that.' : 'No notes yet. Jot down a call or idea, and Drift attaches your numbers.'}</p>}
           {[...groups].map(([name, list]) => (
             <div key={name} className="mb-3">
-              <h2 className="px-2 pb-1 pt-1.5 font-mono text-[10px] uppercase tracking-[0.07em] text-faint">{name}</h2>
+              <h2 className="px-2 pb-1 pt-1.5 font-mono text-[12px] uppercase tracking-[0.07em] text-faint">{name}</h2>
               {list.map(n => <button key={n.id} type="button" aria-current={n.id === openId ? 'page' : undefined} onClick={() => onOpen(n.id)} className={row(n.id === openId)}><span className="truncate">{titleOf(n)}</span></button>)}
             </div>
           ))}
         </nav>
-        <p className="border-t border-line px-2 pt-2.5 text-[11px] leading-relaxed text-faint">Saved locally in this browser. Syncs when API is configured.</p>
+        <p className="border-t border-line px-2 pt-2.5 text-[12px] leading-relaxed text-faint">Saved locally in this browser. Syncs when API is configured.</p>
       </aside>
     </>
   )

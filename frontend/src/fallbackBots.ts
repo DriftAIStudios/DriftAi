@@ -154,6 +154,7 @@ function risk(c: Case): Judgement {
       ? `You sell below cost, so no number of sales breaks even. You lose ${usd(-c.net)} a day as things stand.`
       : 'You sell at or below cost, so no number of sales breaks even.']
   }
+  if (need === null) return ['alert', 'You sell at or below cost, so no number of sales breaks even.']
   const cushion = demand - need, worst = outcome(c.inputs, round((demand * 80) / 100))
   const first = `You sell ${demand} a day and need ${need} to break even, so ${cushion >= 0 ? `the cushion is ${count(cushion, 'sale')}` : `you are ${count(-cushion, 'sale')} short`}.`
   const second = `If sales fell 20%, you would ${worst.net_daily_profit >= 0 ? 'make' : 'lose'} ${usd(Math.abs(worst.net_daily_profit))} a day`

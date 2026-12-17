@@ -21,8 +21,8 @@
   --line: #1e1e1e;
   --rail: #262626;
   --ink: #f5f5f4;
-  --soft: #a1a1aa;
-  --faint: #71717a;
+  --soft: #c4c4cc;
+  --faint: #a1a1aa;
   --cta: #f5f5f4;
   --cta-ink: #050505;
   /* Restrained monochrome + muted slate-indigo / terracotta accents */
@@ -41,6 +41,40 @@
   --zone: rgb(255 255 255 / 0.025);
   /* Bot colours come from the server. This mix keeps them readable on either theme. */
   --bot-mix: #fff 12%;
+}
+
+/* Respect OS light mode when user has not explicitly picked dark theme */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    color-scheme: light;
+    --bg: #fafafa;
+    --panel: #ffffff;
+    --surface-1: #ffffff;
+    --surface-2: #f4f4f5;
+    --surface-3: #ececef;
+    --raised: #f4f4f5;
+    --line: #e4e4e7;
+    --rail: #d4d4d8;
+    --ink: #18181b;
+    --soft: #52525b;
+    --faint: #71717a;
+    --cta: #18181b;
+    --cta-ink: #fafafa;
+    --brand-accent: #4f46e5;
+    --brand-terracotta: #c25e3f;
+    --plan-a: #18181b;
+    --plan-b: #4f46e5;
+    --peak: #059669;
+    --cost: #a1a1aa;
+    --good: #059669;
+    --warn: #b45309;
+    --bad: #be123c;
+    --good-bg: #ecfdf5;
+    --warn-bg: #fffbeb;
+    --bad-bg: #fff1f2;
+    --zone: rgb(24 24 27 / 0.03);
+    --bot-mix: #18181b 45%;
+  }
 }
 
 :root[data-theme='light'], .paper {
@@ -101,6 +135,10 @@
   --color-warn-bg: var(--warn-bg);
   --color-bad-bg: var(--bad-bg);
   --color-bot: var(--bot);
+}
+
+html, body {
+  overflow-x: hidden;
 }
 
 body {
@@ -172,7 +210,8 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 @page { margin: 11mm; }
 @media print {
   body { background: #fff; }
-  body:has(.brief) #root { display: none; }
+  body:has(.brief) #root,
+  body.is-printing-brief #root { display: none !important; }
   .brief { position: static !important; overflow: visible !important; background: none !important; padding: 0 !important; }
   .brief .paper { max-width: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; font-size: 9.5pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .brief section, .brief article, .brief li, .brief header { break-inside: avoid; }

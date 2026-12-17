@@ -4,7 +4,7 @@ import os
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
-from fastapi import BackgroundTasks, FastAPI, Response
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
@@ -14,30 +14,47 @@ import db  # noqa: E402
 import engine  # noqa: E402
 import llm  # noqa: E402
 import templates  # noqa: E402
-from models import BriefRequest, ChatReply, ChatRequest, CompareRequest, Memo, SimulateRequest  # noqa: E402
+from models import (  # noqa: E402
+    BriefRequest,
+    CalendarEventCreate,
+    CalendarEventOut,
+    CalendarEventUpdate,
+    ChatReply,
+    ChatRequest,
+    CompareRequest,
+    Memo,
+    SimulateRequest,
+)
+
+DEFAULT_CORS_ORIGINS = "https://driftai.pages.dev,http://localhost:5173,http://127.0.0.1:5173"
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # Non-blocking startup: pool opens with wait=False if DATABASE_URL is configured.
     db.start()
     yield
     db.stop()
 
 
 app = FastAPI(title="Drift API", lifespan=lifespan)
+
+cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", DEFAULT_CORS_ORIGINS).split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o.strip() for o in os.environ.get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173").split(",")],
-    allow_methods=["GET", "POST"],
-    allow_headers=["content-type"],
+    allow_origins=cors_origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["content-type", "authorization"],
     expose_headers=["X-Reply-Source", "X-Memo-Source", "X-Llm-Opinions"],
+    max_age=600,
 )
 
 
 @app.get("/health")
 def health() -> dict:
-    """What is configured. It does not test the connections."""
-    return {"ok": True, "saving": db.enabled(), "llm": llm.provider()}
+    """Lightweight non-blocking health check for Fly.io and Cloudflare Pages proxy."""
+    return {"status": "ok", "ok": True, "saving": db.enabled(), "llm": llm.provider()}
 
 
 @app.get("/api/templates")
@@ -64,6 +81,42 @@ def post_compare(body: CompareRequest) -> dict:
 @app.get("/api/bots")
 def get_bots() -> list[dict]:
     return bots.registry()
+
+
+# ───────── Calendar Events CRUD ─────────
+
+@app.get("/api/calendar", response_model=list[CalendarEventOut])
+def list_calendar(session_id: str | None = None) -> list[dict]:
+    return db.list_calendar_events(session_id)
+
+
+@app.post("/api/calendar", response_model=CalendarEventOut, status_code=201)
+def create_calendar(body: CalendarEventCreate) -> dict:
+    return db.create_calendar_event(body.model_dump())
+
+
+@app.patch("/api/calendar/{event_id}", response_model=CalendarEventOut)
+def patch_calendar(event_id: str, body: CalendarEventUpdate) -> dict:
+    updated = db.update_calendar_event(event_id, body.model_dump(exclude_unset=True))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Calendar event not found")
+    return updated
+
+
+@app.put("/api/calendar/{event_id}", response_model=CalendarEventOut)
+def put_calendar(event_id: str, body: CalendarEventUpdate) -> dict:
+    updated = db.update_calendar_event(event_id, body.model_dump(exclude_unset=True))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Calendar event not found")
+    return updated
+
+
+@app.delete("/api/calendar/{event_id}", status_code=204)
+def delete_calendar(event_id: str) -> Response:
+    deleted = db.delete_calendar_event(event_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Calendar event not found")
+    return Response(status_code=204)
 
 
 # The business name goes no further than these two functions: not to the LLM, and not to the database.

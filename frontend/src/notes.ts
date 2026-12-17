@@ -34,7 +34,7 @@ export const NOTE_TEMPLATES: Record<TemplateId, { name: string; hint: string; fa
 const s = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`
 
 function fact(kind: Fact, i: Inputs, m: Metrics): string {
-  const spare = m.demand - m.break_even_units, t = m.next_test
+  const spare = m.break_even_units === null ? null : m.demand - m.break_even_units, t = m.next_test
   if (kind === 'margin') {
     return i.avg_price > i.unit_cost ? `You keep ${usd(i.avg_price - i.unit_cost)} of each ${usd(i.avg_price)} sale before rent and wages.`
       : `Each sale costs you ${usd(i.unit_cost)} and brings in ${usd(i.avg_price)}, so more sales will not help.`
@@ -45,7 +45,7 @@ function fact(kind: Fact, i: Inputs, m: Metrics): string {
     return t.daily_gain >= 1 ? `The best small price step is ${usd(t.price)}. The model expects ${usd(t.net_daily_profit)} a day, which is ${usd(t.daily_gain)} more than now.`
       : `No price within 10% of ${usd(i.avg_price)} does noticeably better.`
   }
-  if (i.avg_price <= i.unit_cost) return `You sell ${m.demand.toLocaleString('en-US')} a day, but at this price there is no break-even point.`
+  if (i.avg_price <= i.unit_cost || m.break_even_units === null || spare === null) return `You sell ${m.demand.toLocaleString('en-US')} a day, but at this price break-even is N/A (selling below cost).`
   return `You sell ${m.demand.toLocaleString('en-US')} a day and need ${m.break_even_units.toLocaleString('en-US')} to break even, so you are ${s(Math.abs(spare), 'sale')} ${spare < 0 ? 'short' : 'ahead'}.`
 }
 

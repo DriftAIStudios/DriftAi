@@ -33,7 +33,7 @@ export interface Metrics {
   gross_margin_pct: number
   net_daily_profit: number
   monthly_net_profit: number
-  break_even_units: number
+  break_even_units: number | null
   optimal_price: number
   optimal_daily_profit: number
   drift_gap: number
@@ -48,7 +48,7 @@ export interface Delta {
   monthly_profit_delta: number
   daily_volume_delta: number
   workers_delta: number
-  break_even_delta: number
+  break_even_delta: number | null
   gross_margin_delta: number
   drift_gap_delta: number
 }

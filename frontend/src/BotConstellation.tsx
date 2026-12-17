@@ -100,7 +100,7 @@ export default function BotConstellation({ bots, selectedId, onSelect, compact =
                   y={38}
                   textAnchor="middle"
                   fill={isActive ? 'var(--ink)' : 'var(--soft)'}
-                  fontSize="11"
+                  fontSize="12"
                   fontWeight={isActive ? 600 : 400}
                   fontFamily="var(--font-mono)"
                   letterSpacing="0.01em"
@@ -139,7 +139,7 @@ export default function BotConstellation({ bots, selectedId, onSelect, compact =
                 y={52}
                 textAnchor="middle"
                 fill="var(--ink)"
-                fontSize="11"
+                fontSize="12"
                 fontWeight={600}
                 fontFamily="var(--font-mono)"
               >
@@ -162,7 +162,7 @@ export default function BotConstellation({ bots, selectedId, onSelect, compact =
             <button
               type="button"
               onClick={() => onSelect(activeBot.bot_id)}
-              className="shrink-0 border border-rail bg-surface-2 px-3 py-1.5 font-mono text-[11px] uppercase tracking-wider text-ink transition-colors hover:border-ink"
+              className="shrink-0 border border-rail bg-surface-2 px-3 py-1.5 font-mono text-[12px] uppercase tracking-wider text-ink transition-colors hover:border-ink"
             >
               Ask node
             </button>

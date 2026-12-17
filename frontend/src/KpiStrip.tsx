@@ -7,13 +7,14 @@ export interface Flash { n: number; changed: Set<string> }
 
 /** What each card shows, used to highlight only the cards a quick action really changed. */
 export const cardValues = (m: Metrics): Record<string, string> => ({
-  profit: `${m.net_daily_profit}`, volume: `${m.demand} ${m.workers_needed} ${m.worker_utilization}`, margin: `${m.gross_margin_pct}`, even: `${m.break_even_units}`,
+  profit: `${m.net_daily_profit}`, volume: `${m.demand} ${m.workers_needed} ${m.worker_utilization}`, margin: `${m.gross_margin_pct}`, even: `${m.break_even_units ?? 'null'}`,
   gap: `${m.drift_gap} ${m.optimal_price}`,
 })
 
 export function KpiStrip({ m, flash }: { m: Metrics; flash: Flash }) {
-  const belowCost = m.warnings.includes('price_below_unit_cost')
-  const spare = m.demand - m.break_even_units, tone = gapTone(m)
+  const belowCost = m.break_even_units === null || m.warnings.includes('price_below_unit_cost')
+  const spare = m.break_even_units === null ? null : m.demand - m.break_even_units
+  const tone = gapTone(m)
   const card = (id: string, label: string, value: string, below: ReactNode, color = '', wide = '') => (
     <div key={flash.changed.has(id) ? `${id}-${flash.n}` : id} className={`bg-panel px-4 py-3.5 ${wide} ${flash.changed.has(id) ? 'flash' : ''}`}>
       <p className="text-[13px] text-soft">{label}</p>
@@ -31,8 +32,17 @@ export function KpiStrip({ m, flash }: { m: Metrics; flash: Flash }) {
           <Pill tone={m.strain_warning ? 'alert' : m.worker_utilization > 0.8 ? 'watch' : 'good'}>{Math.round(m.worker_utilization * 100)}% busy</Pill>
         </>)}
         {card('margin', 'Gross margin', `${m.gross_margin_pct.toFixed(1)}%`, 'before rent and wages', belowCost ? 'text-bad' : '')}
-        {card('even', 'Break-even', belowCost ? 'None' : m.break_even_units.toLocaleString(),
-          belowCost ? 'each sale costs more than it brings in' : spare >= 0 ? `${spare.toLocaleString()} sales to spare` : `${(-spare).toLocaleString()} sales short`)}
+        {card(
+          'even',
+          'Break-even',
+          belowCost ? 'N/A (selling below cost)' : m.break_even_units!.toLocaleString(),
+          belowCost
+            ? 'each sale costs more than it brings in'
+            : spare! >= 0
+              ? `${spare!.toLocaleString()} sales to spare`
+              : `${(-spare!).toLocaleString()} sales short`,
+          belowCost ? 'text-bad' : '',
+        )}
         {card('gap', 'Drift Gap', `${usd(m.drift_gap)}`, gapUnclear(m) ? 'no clear best price yet' : <span className="num">best is {usd(m.optimal_daily_profit)}</span>, toneText[tone])}
       </div>
     </div>

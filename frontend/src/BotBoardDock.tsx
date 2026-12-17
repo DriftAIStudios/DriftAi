@@ -68,7 +68,7 @@ export default function BotBoardDock({ bots, log, waiting, target, onTarget, inp
           const on = b.bot_id === target
           return (
             <button key={b.bot_id} type="button" aria-pressed={on} aria-label={b.role} title={b.role} onClick={() => onTarget(b.bot_id)} style={botStyle(b)}
-              className={`bot flex h-[54px] flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium transition-colors ${on ? 'bg-raised text-ink ring-1 ring-bot' : 'text-soft hover:bg-raised hover:text-ink'}`}>
+              className={`bot flex h-[54px] flex-col items-center justify-center gap-1 rounded-2xl text-[12px] font-medium transition-colors ${on ? 'bg-raised text-ink ring-1 ring-bot' : 'text-soft hover:bg-raised hover:text-ink'}`}>
               <BotIcon bot={b} size={18} />{SHORT_ROLE[b.bot_id] ?? b.name}
             </button>
           )

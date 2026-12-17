@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 BusinessType = Literal["cafe", "retail_shop", "salon_service", "fitness_studio", "other"]
+CalendarCategory = Literal["revenue", "payroll", "rent", "supplier", "marketing", "decision"]
+CalendarSource = Literal["manual", "simulator", "brief"]
 
 
 def _num(lo: float, hi: float):
@@ -44,6 +46,36 @@ class SimulateRequest(PlanRequest):
 class CompareRequest(BaseModel):
     plan_a: PlanRequest
     plan_b: PlanRequest
+
+
+class CalendarEventCreate(BaseModel):
+    session_id: Annotated[str, Field(min_length=1, max_length=200)] = "default"
+    date: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+    title: Annotated[str, Field(min_length=1, max_length=200)]
+    category: CalendarCategory = "decision"
+    amount: Annotated[float, Field(ge=-10_000_000, le=10_000_000, allow_inf_nan=False)] = 0.0
+    notes: Annotated[str, Field(max_length=2000)] = ""
+    source: CalendarSource = "manual"
+
+
+class CalendarEventUpdate(BaseModel):
+    session_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    date: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] | None = None
+    title: Annotated[str, Field(min_length=1, max_length=200)] | None = None
+    category: CalendarCategory | None = None
+    amount: Annotated[float, Field(ge=-10_000_000, le=10_000_000, allow_inf_nan=False)] | None = None
+    notes: Annotated[str, Field(max_length=2000)] | None = None
+    source: CalendarSource | None = None
+
+
+class CalendarEventOut(BaseModel):
+    id: str
+    date: str
+    title: str
+    category: CalendarCategory
+    amount: float
+    notes: str = ""
+    source: CalendarSource = "manual"
 
 
 SpecialistId = Literal["finance_bot", "analyst_bot", "marketing_bot", "ops_bot", "risk_bot", "supply_chain_bot", "cx_bot"]

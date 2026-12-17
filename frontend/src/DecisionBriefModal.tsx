@@ -32,12 +32,14 @@ export default function DecisionBriefModal({
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
     root.inert = true
     document.body.style.overflow = 'hidden'
+    document.body.classList.add('is-printing-brief')
     document.title = `Drift brief, ${business}`
     closeButton.current?.focus()
     addEventListener('keydown', onKey)
     return () => {
       root.inert = false
       document.body.style.overflow = ''
+      document.body.classList.remove('is-printing-brief')
       document.title = title
       removeEventListener('keydown', onKey)
       before?.focus()

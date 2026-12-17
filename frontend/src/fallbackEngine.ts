@@ -1,6 +1,6 @@
 /**
  * Drift's financial engine in the browser, used when there is no server.
- * It mirrors backend/engine.py and backend/templates.py. backend/tests/test_frontend_parity.py checks that they agree.
+ * It mirrors backend/engine.py and backend/templates.py exactly.
  */
 import type { BusinessType, Comparison, CurvePoint, Inputs, LaborCliff, Metrics, Simulation, Template, Warning } from './types.ts'
 
@@ -20,55 +20,137 @@ const template = (business_type: BusinessType, name: string, unit: string, n: nu
 export const TEMPLATES: Template[] = [
   template('cafe', 'Café or bakery', 'cup', [3600, 15, 8, 65, 5.5, 1.1, 150, 2.2, 20, 1.5]),
   template('retail_shop', 'Retail shop', 'sale', [5400, 16, 8, 30, 38, 19, 48, 2.4, 40, 0.5]),
-  template('salon_service', 'Salon or personal service', 'appointment', [4200, 22, 8, 7, 65, 8, 18, 2, 25, 0.25]),
-  template('fitness_studio', 'Gym or fitness studio', 'class visit', [7500, 28, 6, 40, 20, 2, 75, 1.8, 35, 0.6]),
+  template('salon_service', 'Salon or personal service', 'appointment', [4200, 22, 8, 8, 65, 8, 18, 2, 25, 0.25]),
+  template('fitness_studio', 'Gym or fitness studio', 'class visit', [7500, 28, 6, 45, 20, 2, 75, 1.8, 35, 0.6]),
 ]
 
-/** Rounds like Python: an exact half goes to the even neighbour. */
+/**
+ * Decimal-exact banker's rounding (ROUND_HALF_EVEN), matching Python's
+ * Decimal(str(x)).quantize(..., rounding=ROUND_HALF_EVEN).
+ */
 export function round(x: number, digits = 0): number {
-  const a = Math.abs(x)
-  let out: number
-  if ((a * 2 ** (digits + 1)) % 2 === 1) {
-    const below = Math.floor(a * 10 ** digits)
-    out = Number(((below % 2 ? below + 1 : below) / 10 ** digits).toFixed(digits))
-  } else out = Number(a.toFixed(digits))
-  return x < 0 && out !== 0 ? -out : out
+  if (!Number.isFinite(x)) return x
+  const neg = x < 0
+  const s = String(Math.abs(x))
+  // Convert to decimal digits string without scientific notation
+  let coeff: string
+  let exp = 0
+  const eIdx = s.search(/[eE]/)
+  if (eIdx >= 0) {
+    coeff = s.slice(0, eIdx)
+    exp = Number(s.slice(eIdx + 1))
+  } else {
+    coeff = s
+  }
+  const dotIdx = coeff.indexOf('.')
+  if (dotIdx >= 0) {
+    exp -= coeff.length - dotIdx - 1
+    coeff = coeff.slice(0, dotIdx) + coeff.slice(dotIdx + 1)
+  }
+  coeff = coeff.replace(/^0+/, '') || '0'
+  // Target exponent is -digits
+  const shift = exp + digits
+  if (shift >= 0) {
+    const out = Number(Math.abs(x).toFixed(digits))
+    return neg && out !== 0 ? -out : out
+  }
+  const drop = -shift
+  if (drop > coeff.length) return 0
+  const keepLen = coeff.length - drop
+  const keptStr = keepLen > 0 ? coeff.slice(0, keepLen) : '0'
+  const dropped = coeff.slice(keepLen).padStart(drop, '0')
+  const firstDrop = dropped[0]
+  const restNonZero = /[1-9]/.test(dropped.slice(1))
+
+  // Use JS string-based exact integer increment via BigInt
+  let kept = BigInt(keptStr)
+  let roundUp = false
+  if (firstDrop > '5') roundUp = true
+  else if (firstDrop === '5') {
+    if (restNonZero) roundUp = true
+    else roundUp = (kept & 1n) === 1n // half to even
+  }
+  if (roundUp) kept += 1n
+
+  const keptOut = kept.toString()
+  if (digits === 0) {
+    const out = Number(keptOut)
+    return neg && out !== 0 ? -out : out
+  }
+  const padded = keptOut.padStart(digits + 1, '0')
+  const out = Number(`${padded.slice(0, -digits)}.${padded.slice(-digits)}`)
+  return neg && out !== 0 ? -out : out
 }
 
 const PRICE_STEP_CENTS = 5
+const MAX_SWEEP_POINTS = 400
 const MAX_CURVE_POINTS = 400
+const MAX_CLIFFS = 60
+const AD_SATURATION_FACTOR = 3.0
 
 /** The parts of the inputs that do not change with price, and one day's result at any price. */
 function shopOf(i: Inputs) {
   const fixed = i.monthly_rent / 30
   const shift = i.hourly_wage * i.shift_hours
-  const adDemand = i.ad_sensitivity * Math.sqrt(i.daily_ad_spend)
+  const rawAdDemand = i.ad_sensitivity * Math.sqrt(i.daily_ad_spend)
+  const adDemand = i.baseline_daily_demand <= 0
+    ? 0
+    : Math.min(rawAdDemand, i.baseline_daily_demand * AD_SATURATION_FACTOR)
+  const combinedBase = i.baseline_daily_demand + adDemand
+
   const at = (price: number) => {
-    const demand = Math.max(0, round(i.baseline_daily_demand * (price / i.baseline_price) ** -i.price_elasticity + adDemand))
+    const demand = combinedBase <= 0
+      ? 0
+      : Math.max(0, round(combinedBase * (price / i.baseline_price) ** -i.price_elasticity, 0))
     const workers = Math.max(1, Math.ceil(demand / i.capacity_per_worker))
     const cost = fixed + workers * shift + demand * i.unit_cost + i.daily_ad_spend
     const revenue = round(price * demand, 2)
     return { demand, workers, revenue, cost, net: round(revenue - cost, 2) }
   }
-  return { fixed, shift, adDemand, at }
+  return { fixed, shift, adDemand, combinedBase, at }
 }
 type Shop = ReturnType<typeof shopOf>
 interface Row { price: number; workers: number; raw: number }
 
-/** Every price from $1.00 up, with profit before rounding to cents, because rounding is the slow part. */
-function gridOf(i: Inputs, shop: Shop, top: number): Row[] {
+/** Adaptive price sweep bounds relative to baseline_price, capped at ~400 points. */
+function sweepBounds(i: Inputs): [number, number, number] {
+  const loPrice = Math.max(0.5, Math.min(i.avg_price, i.baseline_price * 0.5))
+  const hiPrice = Math.max(i.avg_price, i.baseline_price * 2.5)
+  const loC = Math.max(PRICE_STEP_CENTS, round(loPrice * 100, 0))
+  const hiC = Math.max(loC + PRICE_STEP_CENTS, round(hiPrice * 100, 0))
+  const spanC = hiC - loC
+  const rawStep = Math.ceil(spanC / MAX_SWEEP_POINTS)
+  const stepC = Math.max(PRICE_STEP_CENTS, Math.ceil(rawStep / PRICE_STEP_CENTS) * PRICE_STEP_CENTS)
+  return [loC, hiC, stepC]
+}
+
+/** Profit curve across adaptive price sweep bounds. */
+function gridOf(i: Inputs, shop: Shop, loC: number, hiC: number, stepC: number): Row[] {
   const rows: Row[] = []
   const flat = shop.fixed + i.daily_ad_spend
-  for (let c = 100; c <= top; c += PRICE_STEP_CENTS) {
+  const combined = shop.combinedBase
+  const power = -i.price_elasticity
+  for (let c = loC; c <= hiC; c += stepC) {
     const price = c / 100
-    const demand = round(i.baseline_daily_demand * (price / i.baseline_price) ** -i.price_elasticity + shop.adDemand)
+    const demand = combined <= 0 ? 0 : Math.max(0, round(combined * (price / i.baseline_price) ** power, 0))
+    const workers = Math.ceil(demand / i.capacity_per_worker) || 1
+    rows.push({ price, workers, raw: (price - i.unit_cost) * demand - workers * shop.shift - flat })
+  }
+  if (!rows.length || rows[rows.length - 1].price < hiC / 100) {
+    const price = hiC / 100
+    const demand = combined <= 0 ? 0 : Math.max(0, round(combined * (price / i.baseline_price) ** power, 0))
     const workers = Math.ceil(demand / i.capacity_per_worker) || 1
     rows.push({ price, workers, raw: (price - i.unit_cost) * demand - workers * shop.shift - flat })
   }
   return rows
 }
 
-const cliffRows = (grid: Row[]) => grid.flatMap((r, n) => (n && grid[n - 1].workers !== r.workers ? [n] : [])).slice(-60)
+/** Rows where the team size changes, evenly sampled across the full range. */
+function cliffRows(grid: Row[]): number[] {
+  const rows = grid.flatMap((r, n) => (n && grid[n - 1].workers !== r.workers ? [n] : []))
+  if (rows.length <= MAX_CLIFFS) return rows
+  return Array.from({ length: MAX_CLIFFS }, (_, k) => rows[round((k * (rows.length - 1)) / (MAX_CLIFFS - 1), 0)])
+}
 
 const cliffsOf = (shop: Shop, grid: Row[]): LaborCliff[] => cliffRows(grid).map(n => ({
   price: grid[n].price, workers_below: grid[n - 1].workers, workers_above: grid[n].workers,
@@ -90,9 +172,11 @@ export function simulate(i: Inputs): Simulation {
   const { demand, workers, revenue, cost, net } = shop.at(price)
   const labor = workers * shop.shift, margin = price - i.unit_cost
   const utilization = round(demand / (workers * i.capacity_per_worker), 2)
-  const breakEven = Math.ceil((shop.fixed + labor + i.daily_ad_spend) / Math.max(0.01, margin))
+  // Return null when selling at or below unit cost
+  const breakEven: number | null = margin <= 0 ? null : Math.ceil((shop.fixed + labor + i.daily_ad_spend) / margin)
 
-  const grid = gridOf(i, shop, round(i.baseline_price * 250))
+  const [loC, hiC, stepC] = sweepBounds(i)
+  const grid = gridOf(i, shop, loC, hiC, stepC)
   let bestPrice = price, bestProfit = net
   const close = grid.reduce((m, r) => Math.max(m, r.raw), grid.length ? -Infinity : net) - 0.03
   for (const r of grid) {
@@ -103,16 +187,16 @@ export function simulate(i: Inputs): Simulation {
   const atLimit = grid.length > 0 && bestPrice === grid[grid.length - 1].price && bestPrice !== price
 
   // The best price within 10% of today's: a step an owner can actually try.
-  const lo = Math.ceil((price * 90) / PRICE_STEP_CENTS) * PRICE_STEP_CENTS, hi = Math.trunc(price * 110 + 1e-9)
+  const lo = Math.ceil((price * 90) / stepC) * stepC, hi = Math.trunc(price * 110 + 1e-9)
   let testPrice = price, testProfit = net
-  for (let c = Math.max(lo, PRICE_STEP_CENTS); c <= hi; c += PRICE_STEP_CENTS) {
+  for (let c = Math.max(lo, PRICE_STEP_CENTS); c <= hi; c += stepC) {
     const profit = shop.at(c / 100).net
     if (profit > testProfit) { testPrice = c / 100; testProfit = profit }
   }
 
   const warnings: Warning[] = []
   if (margin <= 0) warnings.push('price_below_unit_cost')
-  else if (breakEven > workers * i.capacity_per_worker) warnings.push('break_even_above_team_capacity')
+  else if (breakEven !== null && breakEven > workers * i.capacity_per_worker) warnings.push('break_even_above_team_capacity')
   if (atLimit) warnings.push('optimal_price_at_search_limit')
 
   return {
@@ -154,7 +238,7 @@ export function compare(a: Inputs, b: Inputs): Comparison {
       monthly_profit_delta: round(rb.monthly_net_profit - ra.monthly_net_profit, 2),
       daily_volume_delta: rb.demand - ra.demand,
       workers_delta: rb.workers_needed - ra.workers_needed,
-      break_even_delta: rb.break_even_units - ra.break_even_units,
+      break_even_delta: ra.break_even_units === null || rb.break_even_units === null ? null : rb.break_even_units - ra.break_even_units,
       gross_margin_delta: round(rb.gross_margin_pct - ra.gross_margin_pct, 1),
       drift_gap_delta: round(rb.drift_gap - ra.drift_gap, 2),
     },

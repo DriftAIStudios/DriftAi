@@ -42,7 +42,7 @@ export default function HowItWorksPage({ onBack, onNavigate }: HowItWorksProps) 
       <main className="arch-frame divide-y divide-line">
         {/* Intro */}
         <section className="px-5 py-14 sm:px-10 sm:py-16">
-          <p className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-brand-accent">Methodology &amp; Architecture</p>
+          <p className="font-mono text-[12px] uppercase tracking-[0.1em] text-brand-accent">Methodology &amp; Architecture</p>
           <h1 className="mt-3 max-w-[700px] text-[34px] font-medium leading-[1.1] tracking-[-0.03em] text-ink sm:text-[44px]">
             How Drift models your business without hallucinating a single dollar.
           </h1>
@@ -80,7 +80,7 @@ export default function HowItWorksPage({ onBack, onNavigate }: HowItWorksProps) 
             },
           ].map(item => (
             <div key={item.step} className="p-6 sm:p-8">
-              <p className="font-mono text-[10.5px] uppercase tracking-[0.09em] text-faint">{item.step}</p>
+              <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">{item.step}</p>
               <h2 className="mt-2 text-[17px] font-medium text-ink">{item.title}</h2>
               <code className="mt-3 block overflow-x-auto border border-line bg-surface-1 px-3.5 py-2.5 font-mono text-[12px] text-brand-accent">
                 {item.formula}
@@ -107,7 +107,7 @@ export default function HowItWorksPage({ onBack, onNavigate }: HowItWorksProps) 
 
         {/* Backend API Contract Table */}
         <section className="px-5 py-12 sm:px-10">
-          <p className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-faint">API Schema Contract</p>
+          <p className="font-mono text-[12px] uppercase tracking-[0.1em] text-faint">API Schema Contract</p>
           <h2 className="mt-2 text-[22px] font-medium tracking-[-0.02em] text-ink">Verified backend endpoints</h2>
           <p className="mt-1.5 text-[13.5px] text-soft">
             Checked directly against <code className="font-mono text-ink">backend/main.py</code> and <code className="font-mono text-ink">backend/models.py</code>.
@@ -115,7 +115,7 @@ export default function HowItWorksPage({ onBack, onNavigate }: HowItWorksProps) 
           <div className="mt-6 overflow-x-auto border border-line">
             <table className="w-full min-w-[640px] border-collapse text-left text-[13px]">
               <thead>
-                <tr className="border-b border-line bg-surface-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-faint">
+                <tr className="border-b border-line bg-surface-2 font-mono text-[12px] uppercase tracking-[0.08em] text-faint">
                   <th className="px-4 py-3 font-normal">Method</th>
                   <th className="px-4 py-3 font-normal">Endpoint</th>
                   <th className="px-4 py-3 font-normal">Status</th>
@@ -127,10 +127,10 @@ export default function HowItWorksPage({ onBack, onNavigate }: HowItWorksProps) 
                   const isLive = status.startsWith('Live')
                   return (
                     <tr key={path} className="hover:bg-surface-1">
-                      <td className="px-4 py-3 font-mono text-[11.5px] text-brand-accent">{method}</td>
+                      <td className="px-4 py-3 font-mono text-[12px] text-brand-accent">{method}</td>
                       <td className="px-4 py-3 font-mono text-[12px] text-ink">{path}</td>
                       <td className="px-4 py-3">
-                        <span className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[10.5px] ${isLive ? 'border-peak/40 bg-good-bg text-peak' : 'border-warn/40 bg-warn-bg text-warn'}`}>
+                        <span className={`inline-flex items-center gap-1.5 border px-2 py-0.5 font-mono text-[12px] ${isLive ? 'border-peak/40 bg-good-bg text-peak' : 'border-warn/40 bg-warn-bg text-warn'}`}>
                           {isLive && <CheckCircle2 size={10} aria-hidden />}
                           {status}
                         </span>

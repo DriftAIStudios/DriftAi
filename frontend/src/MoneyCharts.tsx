@@ -61,7 +61,7 @@ export function SalesSwing({ inputs, demand }: { inputs: Inputs; demand: number 
             }} />
             {bars.map(([key, fill, position]) => (
               <Bar key={key} dataKey={key} stackId="net" fill={fill} radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false}>
-                <LabelList dataKey={key} position={position} formatter={short} fill="var(--ink)" fontSize={11.5} fontFamily="var(--font-mono)" />
+                <LabelList dataKey={key} position={position} formatter={short} fill="var(--ink)" fontSize={12} fontFamily="var(--font-mono)" />
               </Bar>
             ))}
           </BarChart>

@@ -1,4 +1,8 @@
-/** Talks to the Drift server if VITE_API_URL is set, and falls back to the built-in engine if it is not, or stops answering. */
+/**
+ * Talks to the Drift server (same-origin `/api/*` Cloudflare Pages proxy by default when
+ * `VITE_API_URL` is empty or unset) and falls back cleanly to the built-in engine if offline
+ * or when `VITE_OFFLINE_MODE === "true"`.
+ */
 import * as bots from './fallbackBots.ts'
 import * as engine from './fallbackEngine.ts'
 import type {
@@ -17,12 +21,14 @@ import type {
   Template,
 } from './types.ts'
 
-const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, '')
+const RAW_BASE = import.meta.env.VITE_API_URL as string | undefined
+const BASE = RAW_BASE ? RAW_BASE.replace(/\/+$/, '') : ''
+const FORCE_OFFLINE = import.meta.env.VITE_OFFLINE_MODE === 'true'
 const RETRY_AFTER = 15_000
 const CALENDAR_STORAGE_KEY = 'drift-calendar-events'
 
-export type Link = 'built-in' | 'connected' | 'lost'
-let link: Link = 'built-in'
+export type Link = 'live' | 'offline' | 'reconnecting'
+let link: Link = FORCE_OFFLINE ? 'offline' : 'reconnecting'
 let quietUntil = 0
 const listeners = new Set<() => void>()
 export const onLink = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } }
@@ -41,16 +47,23 @@ const sessionId = (() => {
   } catch { return fresh }
 })()
 
-/** Rejects only when `signal` aborts. Any server trouble gives the local answer instead. */
+/** Rejects only when `signal` aborts. Any server trouble falls back to the local engine. */
 async function ask<T>(
   path: string,
   body: unknown,
   local: () => T,
-  { timeout = 5_000, signal, method }: { timeout?: number; signal?: AbortSignal; method?: 'GET' | 'POST' | 'PUT' | 'DELETE' } = {},
+  { timeout = 6_000, signal, method }: { timeout?: number; signal?: AbortSignal; method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' } = {},
 ): Promise<T> {
-  if (!BASE || Date.now() < quietUntil) return local()
+  if (FORCE_OFFLINE) {
+    setLink('offline')
+    return local()
+  }
+  if (Date.now() < quietUntil) {
+    return local()
+  }
   const httpMethod = method ?? (body !== null && body !== undefined ? 'POST' : 'GET')
   try {
+    if (link === 'offline') setLink('reconnecting')
     const response = await fetch(BASE + path, {
       method: httpMethod,
       headers: body !== null && body !== undefined ? { 'content-type': 'application/json' } : undefined,
@@ -59,19 +72,23 @@ async function ask<T>(
     })
     if (!response.ok) throw new Error(`${path} answered ${response.status}`)
     if (response.status === 204) {
-      setLink('connected')
+      setLink('live')
       return local()
     }
+    const contentType = response.headers.get('content-type') || ''
+    if (!contentType.includes('application/json')) {
+      throw new Error(`${path} returned non-JSON content`)
+    }
     const data = (await response.json()) as T
-    setLink('connected')
+    quietUntil = 0
+    setLink('live')
     return data
   } catch (e) {
     if (signal?.aborted) throw e
-    console.warn('Using the built-in engine:', e)
-    // Do not poison the whole API link on 404/405 for optional /api/calendar endpoints
+    console.warn('Using local fallback engine:', e)
     if (!path.startsWith('/api/calendar')) {
       quietUntil = Date.now() + RETRY_AFTER
-      setLink('lost')
+      setLink('offline')
     }
     return local()
   }
@@ -86,7 +103,7 @@ export const getBots = () => ask<Bot[]>('/api/bots', null, () => bots.BOTS)
 export const simulate = (key: 'A' | 'B', type: BusinessType, inputs: Inputs, signal?: AbortSignal) =>
   ask<Simulation>('/api/simulate', { ...plan(key, type, inputs), save: false }, () => engine.simulate(inputs), { signal })
 
-/** Stores a plan the owner has settled on. Does nothing without a server. */
+/** Stores a plan the owner has settled on. Does nothing when offline. */
 export const savePlan = (key: 'A' | 'B', type: BusinessType, inputs: Inputs) => ask('/api/simulate', { ...plan(key, type, inputs), save: true }, () => null)
 
 export const compare = (type: BusinessType, plans: Plans, signal?: AbortSignal) =>
@@ -101,7 +118,7 @@ export const brief = (business_name: string, business_type: BusinessType, a: [In
     session_id: sessionId, business_name, business_type, plan_a_inputs: a[0], plan_a_metrics: a[1], plan_b_inputs: b?.[0] ?? null, plan_b_metrics: b?.[1] ?? null,
   }, () => bots.council(a[0], b?.[0]), { timeout: 120_000 })
 
-// ───────── Calendar API (graceful localStorage fallback until /api/calendar is added to backend/main.py) ─────────
+// ───────── Calendar API (optimistic localStorage cache synced with FastAPI /api/calendar) ─────────
 
 export function readLocalCalendar(): CalendarEvent[] {
   try {
@@ -126,7 +143,7 @@ export const createCalendarEvent = (input: CalendarEventInput, localEvent: Calen
   ask<CalendarEvent>('/api/calendar', { session_id: sessionId, ...input }, () => localEvent, { method: 'POST' })
 
 export const updateCalendarEvent = (id: string, input: CalendarEventInput, localEvent: CalendarEvent) =>
-  ask<CalendarEvent>(`/api/calendar/${encodeURIComponent(id)}`, { session_id: sessionId, ...input }, () => localEvent, { method: 'PUT' })
+  ask<CalendarEvent>(`/api/calendar/${encodeURIComponent(id)}`, { session_id: sessionId, ...input }, () => localEvent, { method: 'PATCH' })
 
 export const deleteCalendarEvent = (id: string) =>
   ask<{ ok: boolean }>(`/api/calendar/${encodeURIComponent(id)}`, null, () => ({ ok: true }), { method: 'DELETE' })

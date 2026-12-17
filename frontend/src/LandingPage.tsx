@@ -6,12 +6,15 @@ import {
   FileText,
   Gavel,
   LineChart,
+  Menu,
   MessageSquare,
   Moon,
   Sparkles,
   Sun,
+  X,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { getLink, onLink, type Link } from './api'
 import {
   CartesianGrid,
   Line,
@@ -37,6 +40,7 @@ interface LandingPageProps {
   onToggleTheme: () => void
   onStart: (preset?: BusinessType, targetBot?: BotId) => void
   onNavigate: (view: AppView) => void
+  linkStatus?: 'live' | 'offline' | 'reconnecting'
 }
 
 type ModuleTab = 'simulator' | 'board' | 'brief' | 'calendar'
@@ -117,7 +121,7 @@ function UtilizationGauge({ pct }: { pct: number }) {
         <text x="70" y="61" textAnchor="middle" fill="var(--ink)" fontSize="24" fontWeight="600" fontFamily="var(--font-mono)">
           {clamped}%
         </text>
-        <text x="70" y="76" textAnchor="middle" fill="var(--faint)" fontSize="9.5" fontFamily="var(--font-mono)" letterSpacing="0.08em">
+        <text x="70" y="76" textAnchor="middle" fill="var(--faint)" fontSize="12" fontFamily="var(--font-mono)" letterSpacing="0.08em">
           CAPACITY LOAD
         </text>
       </svg>
@@ -152,6 +156,19 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
     }
   }, [templates])
 
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const [linkStatus, setLinkStatus] = useState<Link>(() => getLink())
+
+  useEffect(() => onLink(() => setLinkStatus(getLink())), [])
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mobileMenuOpen])
+
   const utilPct = Math.round(sim.worker_utilization * 100)
   const driftGapAbs = Math.abs(sim.drift_gap)
 
@@ -160,7 +177,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
       {/* Slim top announcement bar */}
       <div className="border-b border-line bg-surface-1 px-4 py-2 text-center text-[12px] text-soft">
         <span className="inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
-          <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.08em] text-brand-accent">
+          <span className="inline-flex items-center gap-1.5 font-mono text-[12px] uppercase tracking-[0.08em] text-brand-accent">
             <Sparkles size={11} aria-hidden /> Drift v2
           </span>
           <span className="text-faint">|</span>
@@ -196,15 +213,89 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
             >
               {light ? <Moon size={14} /> : <Sun size={14} />}
             </button>
+            <span
+              className={`hidden items-center gap-1.5 border px-2 py-1 font-mono text-[12px] sm:inline-flex ${
+                linkStatus === 'live'
+                  ? 'border-peak/30 bg-good-bg text-peak'
+                  : linkStatus === 'reconnecting'
+                    ? 'border-warn/30 bg-warn-bg text-warn'
+                    : 'border-line bg-surface-1 text-faint'
+              }`}
+              title={
+                linkStatus === 'live'
+                  ? 'Connected to live Drift API'
+                  : linkStatus === 'reconnecting'
+                    ? 'Connecting to Drift API'
+                    : 'Using local fallback engine'
+              }
+            >
+              <span className={`size-1.5 rounded-full ${linkStatus === 'live' ? 'bg-peak' : linkStatus === 'reconnecting' ? 'bg-warn' : 'bg-faint'}`} />
+              {linkStatus === 'live' ? 'Live' : linkStatus === 'reconnecting' ? 'Connecting' : 'Offline'}
+            </span>
             <button
               type="button"
               onClick={() => onStart()}
-              className="inline-flex h-8 items-center gap-1.5 bg-cta px-3.5 text-[12.5px] font-medium text-cta-ink transition-opacity hover:opacity-90"
+              className="hidden h-8 items-center gap-1.5 bg-cta px-3.5 text-[12.5px] font-medium text-cta-ink transition-opacity hover:opacity-90 sm:inline-flex"
             >
               Start Now <ArrowRight size={13} aria-hidden />
             </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(o => !o)}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+              aria-label="Open navigation menu"
+              className="grid size-9 place-items-center border border-line bg-surface-1 text-ink transition-colors hover:border-rail md:hidden"
+            >
+              {mobileMenuOpen ? <X size={16} /> : <Menu size={16} />}
+            </button>
           </div>
         </div>
+        {mobileMenuOpen && (
+          <nav
+            id="mobile-nav-drawer"
+            aria-label="Mobile navigation"
+            className="border-t border-line bg-bg px-5 py-3 md:hidden"
+          >
+            <div className="flex flex-col gap-1 text-[14px]">
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onNavigate('how-it-works') }}
+                className="flex h-11 items-center justify-between border-b border-line text-left text-soft hover:text-ink"
+              >
+                How it works <ArrowRight size={14} aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onStart() }}
+                className="flex h-11 items-center justify-between border-b border-line text-left text-soft hover:text-ink"
+              >
+                Simulator <ArrowRight size={14} aria-hidden />
+              </button>
+              <a
+                href="#board-network"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex h-11 items-center justify-between border-b border-line text-soft hover:text-ink"
+              >
+                Advisory Board <ArrowRight size={14} aria-hidden />
+              </a>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onNavigate('calendar') }}
+                className="flex h-11 items-center justify-between text-left text-soft hover:text-ink"
+              >
+                Calendar <ArrowRight size={14} aria-hidden />
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); onStart() }}
+                className="mt-2 flex h-10 w-full items-center justify-center gap-1.5 bg-cta text-[13px] font-medium text-cta-ink"
+              >
+                Start Now <ArrowRight size={14} aria-hidden />
+              </button>
+            </div>
+          </nav>
+        )}
       </header>
 
       {/* Main centered architectural frame */}
@@ -218,7 +309,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
             style={{ background: 'radial-gradient(circle, var(--brand-accent) 0%, transparent 70%)' }}
           />
           <div className="relative mx-auto max-w-[780px] text-center">
-            <p className="drift-rise inline-flex items-center gap-2 border border-line bg-surface-1 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.09em] text-soft">
+            <p className="drift-rise inline-flex items-center gap-2 border border-line bg-surface-1 px-3 py-1 font-mono text-[12px] uppercase tracking-[0.09em] text-soft">
               <span className="size-1.5 rounded-full bg-brand-accent" />
               Unit Economics &amp; Decision Intelligence
             </p>
@@ -248,7 +339,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
 
           {/* Framed Live App Preview */}
           <div className="drift-rise drift-rise-3 mx-auto mt-14 max-w-[980px] border border-line bg-surface-1 shadow-[0_24px_80px_rgb(0_0_0/0.6)]">
-            <div className="flex items-center justify-between border-b border-line bg-surface-2 px-4 py-2.5 text-[11px] font-mono text-faint">
+            <div className="flex items-center justify-between border-b border-line bg-surface-2 px-4 py-2.5 text-[12px] font-mono text-faint">
               <div className="flex items-center gap-2">
                 <span className="size-2 rounded-full border border-rail" />
                 <span className="size-2 rounded-full border border-rail" />
@@ -261,10 +352,10 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
               <div className="p-5">
                 <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
                   <div>
-                    <p className="font-mono text-[10.5px] uppercase tracking-[0.08em] text-faint">Daily Profit Curve</p>
+                    <p className="font-mono text-[12px] uppercase tracking-[0.08em] text-faint">Daily Profit Curve</p>
                     <p className="mt-0.5 text-[15px] font-medium text-ink">Current plan vs. optimal pricing peak</p>
                   </div>
-                  <div className="flex items-center gap-4 font-mono text-[11px]">
+                  <div className="flex items-center gap-4 font-mono text-[12px]">
                     <span className="flex items-center gap-1.5 text-soft"><span className="size-2 rounded-full bg-ink" /> Plan A ({usd(preview.base.avg_price)})</span>
                     <span className="flex items-center gap-1.5 text-peak"><span className="size-2 rounded-full bg-peak" /> Optimal ({usd(preview.simA.optimal_price)})</span>
                   </div>
@@ -289,19 +380,19 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
               </div>
               <div className="flex flex-col divide-y divide-line bg-surface-1 text-[13px]">
                 <div className="p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">Net Daily Profit</p>
+                  <p className="font-mono text-[12px] uppercase tracking-[0.08em] text-faint">Net Daily Profit</p>
                   <p className="num mt-1 text-2xl font-semibold text-ink">{usd(preview.simA.net_daily_profit)}</p>
-                  <p className="mt-0.5 font-mono text-[11px] text-soft">{usd(preview.simA.monthly_net_profit, 0)} / mo</p>
+                  <p className="mt-0.5 font-mono text-[12px] text-soft">{usd(preview.simA.monthly_net_profit, 0)} / mo</p>
                 </div>
                 <div className="p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">Drift Gap</p>
+                  <p className="font-mono text-[12px] uppercase tracking-[0.08em] text-faint">Drift Gap</p>
                   <p className="num mt-1 text-xl font-semibold text-warn">{usd(preview.simA.drift_gap)}</p>
-                  <p className="mt-0.5 text-[11.5px] text-soft">per day below model peak</p>
+                  <p className="mt-0.5 text-[12px] text-soft">per day below model peak</p>
                 </div>
                 <div className="p-4">
-                  <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">Staffing Load</p>
+                  <p className="font-mono text-[12px] uppercase tracking-[0.08em] text-faint">Staffing Load</p>
                   <p className="num mt-1 text-xl font-semibold text-ink">{preview.simA.workers_needed} workers</p>
-                  <p className="mt-0.5 text-[11.5px] text-soft">{Math.round(preview.simA.worker_utilization * 100)}% capacity utilized</p>
+                  <p className="mt-0.5 text-[12px] text-soft">{Math.round(preview.simA.worker_utilization * 100)}% capacity utilized</p>
                 </div>
               </div>
             </div>
@@ -310,7 +401,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
 
         {/* Horizontal Presets Strip */}
         <section className="border-b border-line bg-surface-1">
-          <div className="border-b border-line px-5 py-3 font-mono text-[10.5px] uppercase tracking-[0.1em] text-faint sm:px-8">
+          <div className="border-b border-line px-5 py-3 font-mono text-[12px] uppercase tracking-[0.1em] text-faint sm:px-8">
             Start from a calibrated business preset
           </div>
           <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-2 sm:divide-x lg:grid-cols-4 lg:divide-y-0">
@@ -326,13 +417,13 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">{meta?.tag ?? 'Template'}</span>
+                      <span className="font-mono text-[12px] uppercase tracking-[0.08em] text-faint">{meta?.tag ?? 'Template'}</span>
                       <ArrowRight size={13} className="text-faint transition-transform group-hover:translate-x-0.5 group-hover:text-ink" aria-hidden />
                     </div>
                     <h2 className="mt-2.5 text-[15px] font-medium text-ink">{meta?.label ?? t.name}</h2>
                     <p className="mt-1 text-[12.5px] leading-snug text-soft">{meta?.note ?? `Unit: ${t.unit}`}</p>
                   </div>
-                  <div className="mt-5 flex items-baseline justify-between border-t border-line pt-3 font-mono text-[11.5px]">
+                  <div className="mt-5 flex items-baseline justify-between border-t border-line pt-3 font-mono text-[12px]">
                     <span className="text-faint">Base {usd(t.inputs.avg_price)}</span>
                     <span className={presetSim.net_daily_profit >= 0 ? 'text-peak' : 'text-bad'}>
                       {usd(presetSim.net_daily_profit, 0)}/day
@@ -348,7 +439,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
         <section id="board-network" className="grid grid-cols-1 border-b border-line lg:grid-cols-[400px_1fr]">
           <div className="flex flex-col justify-between border-b border-line p-6 sm:p-10 lg:border-b-0 lg:border-r">
             <div>
-              <p className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-brand-accent">Advisory Constellation</p>
+              <p className="font-mono text-[12px] uppercase tracking-[0.1em] text-brand-accent">Advisory Constellation</p>
               <h2 className="mt-3 text-[28px] font-medium leading-[1.15] tracking-[-0.025em] text-ink">
                 Eight specialized perspectives. One reconciled call.
               </h2>
@@ -357,7 +448,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
               </p>
             </div>
             <div className="mt-8 border-t border-line pt-5">
-              <p className="font-mono text-[11px] uppercase tracking-[0.06em] text-faint">Built-in Guardrail</p>
+              <p className="font-mono text-[12px] uppercase tracking-[0.06em] text-faint">Built-in Guardrail</p>
               <p className="mt-1.5 text-[13px] leading-relaxed text-soft">
                 Optional LLM wording is verified figure-by-figure against backend arithmetic. Any invented number automatically falls back to deterministic engine rules.
               </p>
@@ -409,7 +500,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
             </div>
             <div className="flex flex-col justify-between bg-surface-1 p-6 sm:p-10">
               <div>
-                <p className="font-mono text-[10.5px] uppercase tracking-[0.09em] text-faint">{activeModule.metricLabel}</p>
+                <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">{activeModule.metricLabel}</p>
                 <p className="num mt-2 text-2xl font-semibold text-ink">{activeModule.metricValue}</p>
               </div>
               <button
@@ -428,7 +519,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
           {/* Column 1: Multi-line comparison chart */}
           <div className="flex flex-col justify-between p-6">
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">01 · Sensitivity Telemetry</p>
+              <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">01 · Sensitivity Telemetry</p>
               <h3 className="mt-1.5 text-[15px] font-medium text-ink">Plan A vs. Optimized B</h3>
             </div>
             <div className="mt-4 h-[140px]">
@@ -450,7 +541,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
           {/* Column 2: Arc gauge */}
           <div className="flex flex-col justify-between p-6">
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">02 · Staffing Efficiency</p>
+              <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">02 · Staffing Efficiency</p>
               <h3 className="mt-1.5 text-[15px] font-medium text-ink">Active Team Utilization</h3>
             </div>
             <UtilizationGauge pct={utilPct} />
@@ -462,11 +553,11 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
           {/* Column 3: Diagnostic Alert Card */}
           <div className="flex flex-col justify-between p-6">
             <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">03 · Diagnostic Signal</p>
+              <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">03 · Diagnostic Signal</p>
               <h3 className="mt-1.5 text-[15px] font-medium text-ink">Real-Time Risk Check</h3>
             </div>
             <div className="my-4 border border-line bg-surface-2 p-4">
-              <div className="flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-brand-terracotta">
+              <div className="flex items-center gap-2 font-mono text-[12px] uppercase tracking-wider text-brand-terracotta">
                 <AlertTriangle size={13} aria-hidden />
                 {sim.hiring_cliff_warning ? 'Hiring cliff ahead' : driftGapAbs > 10 ? 'Drift Gap detected' : 'Operating near peak'}
               </div>
@@ -481,7 +572,7 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
             <button
               type="button"
               onClick={() => onStart()}
-              className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.06em] text-ink hover:text-brand-accent"
+              className="inline-flex items-center gap-1.5 font-mono text-[12px] uppercase tracking-[0.06em] text-ink hover:text-brand-accent"
             >
               Inspect in simulator <ArrowRight size={12} aria-hidden />
             </button>
@@ -492,14 +583,14 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
         <section className="border-b border-line px-5 py-14 sm:px-10">
           <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-faint">Why Drift</p>
+              <p className="font-mono text-[12px] uppercase tracking-[0.1em] text-faint">Why Drift</p>
               <h2 className="mt-2 text-[26px] font-medium tracking-[-0.025em] text-ink">Built for real operational trade-offs</h2>
             </div>
           </div>
           <div className="overflow-x-auto border border-line">
             <table className="w-full min-w-[600px] border-collapse text-left text-[13px]">
               <thead>
-                <tr className="border-b border-line bg-surface-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-faint">
+                <tr className="border-b border-line bg-surface-2 font-mono text-[12px] uppercase tracking-[0.08em] text-faint">
                   <th className="px-5 py-3.5 font-normal">Capability</th>
                   <th className="px-5 py-3.5 font-normal">Static Spreadsheet</th>
                   <th className="px-5 py-3.5 font-normal">Generic AI Chat</th>

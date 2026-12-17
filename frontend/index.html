@@ -6,7 +6,16 @@
     <title>Drift</title>
     <meta name="description" content="See what a price, staffing or ad change does to your profit, and ask eight specialist bots about it." />
     <script>
-      try { const t = localStorage.getItem('drift-theme'); if (t) document.documentElement.dataset.theme = t } catch {}
+      try {
+        var t = localStorage.getItem('drift-theme');
+        if (t === 'light' || t === 'dark') {
+          document.documentElement.dataset.theme = t;
+        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+          document.documentElement.dataset.theme = 'light';
+        } else {
+          document.documentElement.dataset.theme = 'dark';
+        }
+      } catch (e) {}
     </script>
   </head>
   <body>

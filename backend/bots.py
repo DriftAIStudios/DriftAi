@@ -134,7 +134,7 @@ def _ops(c: Case) -> dict:
 def _risk(c: Case) -> dict:
     r = c.result
     return {
-        "demand": r["demand"], "break_even_units": r["break_even_units"], "cushion_in_sales": r["demand"] - r["break_even_units"],
+        "demand": r["demand"], "break_even_units": r["break_even_units"], "cushion_in_sales": (r["demand"] - r["break_even_units"]) if r["break_even_units"] is not None else None,
         "daily_fixed_cost": r["daily_fixed_cost"], "monthly_rent": c.inputs.monthly_rent,
         "rent_pct_of_revenue": round(r["daily_fixed_cost"] / r["daily_revenue"] * 100, 1) if r["daily_revenue"] else None,
         "net_daily_profit": c.net, "monthly_net_profit": r["monthly_net_profit"],

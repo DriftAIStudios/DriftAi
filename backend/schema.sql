@@ -45,12 +45,27 @@ create table if not exists public.decision_briefs (
 );
 create index if not exists decision_briefs_session_idx on public.decision_briefs (session_id, created_at);
 
+create table if not exists public.calendar_events (
+  id         text primary key,
+  session_id text not null,
+  date       date not null,
+  title      text not null,
+  category   text not null check (category in ('revenue', 'payroll', 'rent', 'supplier', 'marketing', 'decision')),
+  amount     numeric not null default 0,
+  notes      text not null default '',
+  source     text not null default 'manual' check (source in ('manual', 'simulator', 'brief')),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists calendar_events_session_date_idx on public.calendar_events (session_id, date);
+
 -- Supabase serves the public schema to anyone with the project's public key. Row level security with no
 -- policies shuts that door. The backend connects as the tables' owner, so it still has access.
 alter table public.business_profiles enable row level security;
-alter table public.saved_scenarios  enable row level security;
-alter table public.bot_messages     enable row level security;
-alter table public.decision_briefs  enable row level security;
+alter table public.saved_scenarios   enable row level security;
+alter table public.bot_messages      enable row level security;
+alter table public.decision_briefs   enable row level security;
+alter table public.calendar_events   enable row level security;
 
 -- Drift-Bench export: each session's decisions in order, with how far each step moved the gap.
 -- Kept outside the public schema, so Supabase does not serve it. plan_label is left out: owners can type anything there.

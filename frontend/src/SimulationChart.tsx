@@ -64,13 +64,13 @@ export default function SimulationChart({ plans, active }: { plans: ChartPlan[];
           <ComposedChart data={rows} margin={{ top: 4, right: 10, bottom: 2, left: 0 }} accessibilityLayer={false}>
             {zones.map((z, n) => (
               <ReferenceArea key={z.x1} x1={z.x1} x2={z.x2} y1={y0} y2={y1} fill={n % 2 ? 'transparent' : 'var(--zone)'} stroke="none"
-                label={{ value: ((z.x2 - z.x1) / (hi - lo)) * width < (small ? 22 : 66) ? '' : small ? `${z.staff}` : `${z.staff} ${z.staff === 1 ? 'worker' : 'workers'}`, position: 'insideTop', fill: 'var(--faint)', fontSize: 11 }} />
+                label={{ value: ((z.x2 - z.x1) / (hi - lo)) * width < (small ? 22 : 66) ? '' : small ? `${z.staff}` : `${z.staff} ${z.staff === 1 ? 'worker' : 'workers'}`, position: 'insideTop', fill: 'var(--faint)', fontSize: 12 }} />
             ))}
             <CartesianGrid vertical={false} stroke="var(--line)" />
             <XAxis dataKey="price" type="number" domain={[lo, hi]} allowDataOverflow ticks={xTicks} tickFormatter={v => usd(v, centsFor(xTicks))} tickLine={false}
               axisLine={{ stroke: 'var(--rail)' }} tick={{ fill: 'var(--faint)', fontSize: 12 }} tickMargin={8} />
             <YAxis domain={[y0, y1]} allowDataOverflow ticks={yTicks} tickFormatter={v => usd(v, centsFor(yTicks))} tickLine={false} axisLine={false} width={62} tick={{ fill: 'var(--faint)', fontSize: 12 }} />
-            <ReferenceLine y={0} stroke="var(--soft)" strokeDasharray="6 4" label={{ value: 'Break-even', position: 'insideBottomRight', fill: 'var(--soft)', fontSize: 11 }} />
+            <ReferenceLine y={0} stroke="var(--soft)" strokeDasharray="6 4" label={{ value: 'Break-even', position: 'insideBottomRight', fill: 'var(--soft)', fontSize: 12 }} />
             <ReferenceLine x={sim.optimal_price} stroke={unclear ? 'var(--warn)' : 'var(--peak)'} strokeDasharray="2 5" strokeWidth={1.5} />
 
             <defs>
@@ -129,8 +129,8 @@ export default function SimulationChart({ plans, active }: { plans: ChartPlan[];
       </div>
       <p className="mt-2 text-[13px] text-soft">
         {unclear
-          ? `${main.sensitivity <= 1 ? 'With price sensitivity this low, the model loses few customers as prices rise' : 'In this model ad customers buy at any price'}, so the best price is just the highest one checked. Treat it as unknown and test small steps.`
-          : 'The line jumps because sales and workers come in whole numbers. The biggest jumps are usually where you need one more or one fewer worker.'}
+          ? `${main.sensitivity <= 1 ? 'With price sensitivity this low, the model loses few customers as prices rise' : 'Even with price-elastic ad demand, the curve is still rising at the upper search bound'}, so the best price is just the highest one checked. Treat it as unknown and test small steps.`
+          : sim.break_even_units === null ? 'Break-even: N/A (selling below cost). Raise the price above unit cost before scaling demand.' : 'The line jumps because sales and workers come in whole numbers. The biggest jumps are usually where you need one more or one fewer worker.'}
       </p>
 
       <details className="text-[13px]">

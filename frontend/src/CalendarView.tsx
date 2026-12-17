@@ -199,21 +199,21 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
         {/* Net Impact Strip */}
         <section aria-label="Monthly cash flow impact" className="grid grid-cols-2 divide-x divide-y divide-line border-b border-line bg-surface-1 md:grid-cols-4 md:divide-y-0">
           <div className="p-4 sm:p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">Scheduled Inflows</p>
+            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Scheduled Inflows</p>
             <p className="num mt-1 text-xl font-semibold text-good">{usd(totals.inflows, 0)}</p>
           </div>
           <div className="p-4 sm:p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">Scheduled Outflows</p>
+            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Scheduled Outflows</p>
             <p className="num mt-1 text-xl font-semibold text-bad">{usd(totals.outflows, 0)}</p>
           </div>
           <div className="p-4 sm:p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">Net Monthly Impact</p>
+            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Net Monthly Impact</p>
             <p className={`num mt-1 text-xl font-semibold ${totals.net >= 0 ? 'text-good' : 'text-bad'}`}>
               {totals.net ? signed(totals.net, n => usd(n, 0)) : usd(0, 0)}
             </p>
           </div>
           <div className="p-4 sm:p-5">
-            <p className="font-mono text-[10px] uppercase tracking-[0.09em] text-faint">Events in {cursor.toLocaleDateString('en-US', { month: 'short' })}</p>
+            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Events in {cursor.toLocaleDateString('en-US', { month: 'short' })}</p>
             <p className="num mt-1 text-xl font-semibold text-ink">{totals.count}</p>
           </div>
         </section>
@@ -241,7 +241,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
             <button
               type="button"
               onClick={() => setCursor(new Date())}
-              className="ml-1 h-8 border border-line bg-surface-1 px-2.5 font-mono text-[11px] uppercase tracking-wider text-soft hover:border-rail hover:text-ink"
+              className="ml-1 h-8 border border-line bg-surface-1 px-2.5 font-mono text-[12px] uppercase tracking-wider text-soft hover:border-rail hover:text-ink"
             >
               Today
             </button>
@@ -251,7 +251,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
             <button
               type="button"
               onClick={() => setFilter('all')}
-              className={`h-7 shrink-0 border px-2.5 text-[11.5px] ${filter === 'all' ? 'border-ink bg-surface-3 text-ink' : 'border-line bg-surface-1 text-soft hover:text-ink'}`}
+              className={`h-7 shrink-0 border px-2.5 text-[12px] ${filter === 'all' ? 'border-ink bg-surface-3 text-ink' : 'border-line bg-surface-1 text-soft hover:text-ink'}`}
             >
               All
             </button>
@@ -260,7 +260,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
                 key={cat}
                 type="button"
                 onClick={() => setFilter(cat)}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 border px-2.5 text-[11.5px] ${filter === cat ? CATEGORY_META[cat].badge : 'border-line bg-surface-1 text-soft hover:text-ink'}`}
+                className={`inline-flex h-7 shrink-0 items-center gap-1.5 border px-2.5 text-[12px] ${filter === cat ? CATEGORY_META[cat].badge : 'border-line bg-surface-1 text-soft hover:text-ink'}`}
               >
                 <span className={`size-1.5 rounded-full ${CATEGORY_META[cat].dot}`} />
                 {CATEGORY_META[cat].label}
@@ -275,7 +275,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
             <div className="min-w-[700px]">
               <div className="grid grid-cols-7 border-b border-line bg-surface-1">
                 {WEEKDAYS.map(d => (
-                  <div key={d} className="border-r border-line px-3 py-2 font-mono text-[10.5px] uppercase tracking-[0.08em] text-faint last:border-r-0">
+                  <div key={d} className="border-r border-line px-3 py-2 font-mono text-[12px] uppercase tracking-[0.08em] text-faint last:border-r-0">
                     {d}
                   </div>
                 ))}
@@ -293,7 +293,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
                       } ${cell.inMonth ? 'bg-bg' : 'bg-surface-1/40 text-faint'}`}
                     >
                       <div className="mb-1.5 flex items-center justify-between">
-                        <span className={`num inline-flex size-6 items-center justify-center text-[11.5px] ${isToday ? 'bg-brand-accent font-semibold text-black' : cell.inMonth ? 'text-soft' : 'text-faint/60'}`}>
+                        <span className={`num inline-flex size-6 items-center justify-center text-[12px] ${isToday ? 'bg-brand-accent font-semibold text-black' : cell.inMonth ? 'text-soft' : 'text-faint/60'}`}>
                           {cell.day}
                         </span>
                         <Plus size={12} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
@@ -304,14 +304,14 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
                             key={ev.id}
                             type="button"
                             onClick={e => { e.stopPropagation(); openEdit(ev) }}
-                            className={`flex w-full items-center justify-between gap-1 border px-1.5 py-0.5 text-left text-[10.5px] transition-opacity hover:opacity-85 ${CATEGORY_META[ev.category].badge}`}
+                            className={`flex w-full items-center justify-between gap-1 border px-1.5 py-0.5 text-left text-[12px] transition-opacity hover:opacity-85 ${CATEGORY_META[ev.category].badge}`}
                           >
                             <span className="truncate font-medium">{ev.title}</span>
                             {ev.amount !== 0 && <span className="num shrink-0">{ev.amount > 0 ? '+' : ''}{usd(ev.amount, 0)}</span>}
                           </button>
                         ))}
                         {list.length > 3 && (
-                          <p className="px-1 font-mono text-[10px] text-faint">+{list.length - 3} more</p>
+                          <p className="px-1 font-mono text-[12px] text-faint">+{list.length - 3} more</p>
                         )}
                       </div>
                     </div>
@@ -346,7 +346,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-[14px] font-medium text-ink">{ev.title}</span>
-                        <span className={`inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider ${CATEGORY_META[ev.category].badge}`}>
+                        <span className={`inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[12px] uppercase tracking-wider ${CATEGORY_META[ev.category].badge}`}>
                           <span className={`size-1.5 rounded-full ${CATEGORY_META[ev.category].dot}`} />
                           {CATEGORY_META[ev.category].label}
                         </span>
@@ -386,7 +386,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
             </div>
             <div className="space-y-3.5 text-[13px]">
               <label className="block">
-                <span className="mb-1 block font-mono text-[10.5px] uppercase tracking-wider text-faint">Title</span>
+                <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Title</span>
                 <input
                   required
                   value={formTitle}
@@ -397,7 +397,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="block">
-                  <span className="mb-1 block font-mono text-[10.5px] uppercase tracking-wider text-faint">Date</span>
+                  <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Date</span>
                   <input
                     required
                     type="date"
@@ -407,7 +407,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
                   />
                 </label>
                 <label className="block">
-                  <span className="mb-1 block font-mono text-[10.5px] uppercase tracking-wider text-faint">Category</span>
+                  <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Category</span>
                   <select
                     value={formCategory}
                     onChange={e => setFormCategory(e.target.value as CalendarCategory)}
@@ -420,7 +420,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
                 </label>
               </div>
               <label className="block">
-                <span className="mb-1 block font-mono text-[10.5px] uppercase tracking-wider text-faint">Cash-flow amount (+ inflow, − outflow, 0 milestone)</span>
+                <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Cash-flow amount (+ inflow, − outflow, 0 milestone)</span>
                 <input
                   type="number"
                   step="any"
@@ -430,7 +430,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block font-mono text-[10.5px] uppercase tracking-wider text-faint">Notes</span>
+                <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Notes</span>
                 <textarea
                   rows={2}
                   value={formNotes}

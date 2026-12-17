@@ -17,7 +17,16 @@ export default function CompareStrip({ delta }: { delta: Delta }) {
       <h2 className="text-[13px] text-soft">If you move from Plan A to Plan B</h2>
       <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 @min-[480px]:grid-cols-3 @min-[800px]:grid-cols-6">
         {ROWS.map(({ key, label, better, show }) => {
-          const v = delta[key], good = v * better
+          const v = delta[key]
+          if (v === null) {
+            return (
+              <div key={key}>
+                <dt className="text-xs text-faint">{label}</dt>
+                <dd className="num mt-0.5 text-[15px] font-semibold text-bad">N/A (selling below cost)</dd>
+              </div>
+            )
+          }
+          const good = v * better
           return (
             <div key={key}>
               <dt className="text-xs text-faint">{label}</dt>
