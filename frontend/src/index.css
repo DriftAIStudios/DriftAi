@@ -223,3 +223,48 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
   .note-page li { break-inside: avoid; }
   .note-page input::placeholder { color: var(--ink); }
 }
+
+/* Cinematic scroll reveals */
+.drift-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.45;
+  transform-origin: 0 50%;
+  transform: scaleX(var(--scroll-progress, 0));
+  z-index: 60;
+  pointer-events: none;
+  width: 100%;
+  will-change: transform;
+}
+
+.drift-reveal {
+  opacity: 0;
+  transform: translate3d(0, 28px, 0) scale(0.985);
+  filter: blur(4px);
+  transition:
+    opacity 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform, filter;
+}
+
+.drift-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drift-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    transition: none !important;
+  }
+  .drift-progress {
+    display: none !important;
+  }
+}

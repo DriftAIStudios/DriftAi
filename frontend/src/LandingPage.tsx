@@ -172,8 +172,44 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
   const utilPct = Math.round(sim.worker_utilization * 100)
   const driftGapAbs = Math.abs(sim.drift_gap)
 
+  useEffect(() => {
+    const sections = Array.from(document.querySelectorAll('section'))
+    sections.forEach((el, idx) => {
+      if (idx === 0) return
+      el.classList.add('drift-reveal')
+    })
+
+    const io = new IntersectionObserver(
+      entries => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible')
+            io.unobserve(entry.target)
+          }
+        }
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -48px 0px' }
+    )
+    sections.forEach((el, idx) => { if (idx > 0) io.observe(el) })
+
+    const onScroll = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight
+      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
+      document.documentElement.style.setProperty('--scroll-progress', String(ratio))
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+
+    return () => {
+      io.disconnect()
+      window.removeEventListener('scroll', onScroll)
+    }
+  }, [])
+
+
   return (
     <div className="min-h-dvh bg-bg text-ink">
+      <div className="drift-progress" aria-hidden="true" />
       {/* Slim top announcement bar */}
       <div className="border-b border-line bg-surface-1 px-4 py-2 text-center text-[12px] text-soft">
         <span className="inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
