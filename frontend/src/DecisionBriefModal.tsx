@@ -37,10 +37,10 @@ export default function DecisionBriefModal({ brief: { memo, business, about, dat
 
   return createPortal(
     <div className="brief fixed inset-0 z-50 overflow-y-auto bg-black/60 p-3 sm:p-8" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="memo-title" className="paper mx-auto max-w-[860px] rounded-2xl bg-panel p-5 text-ink shadow-2xl sm:p-8 print:text-black">
+      <div role="dialog" aria-modal="true" aria-labelledby="memo-title" className="paper mx-auto max-w-[860px] rounded-[28px] bg-panel p-5 text-ink shadow-2xl sm:p-8 print:text-black">
         <div className="no-print mb-4 flex items-center justify-between">
-          <button type="button" onClick={() => window.print()} className="flex h-11 items-center gap-2 rounded-lg bg-cta px-4 font-medium text-cta-ink hover:opacity-90"><Printer size={16} aria-hidden /> Print or save PDF</button>
-          <button ref={closeButton} type="button" onClick={onClose} aria-label="Close the brief" className="grid size-11 place-items-center rounded-lg text-soft hover:bg-raised hover:text-ink"><X size={20} /></button>
+          <button type="button" onClick={() => window.print()} className="flex h-11 items-center gap-2 rounded-full bg-cta px-4 font-medium text-cta-ink hover:opacity-90"><Printer size={16} aria-hidden /> Print or save PDF</button>
+          <button ref={closeButton} type="button" onClick={onClose} aria-label="Close the brief" className="grid size-11 place-items-center rounded-full text-soft hover:bg-raised hover:text-ink"><X size={20} /></button>
         </div>
 
         <header className="border-b-2 border-ink pb-4 print:pb-2">
@@ -50,7 +50,7 @@ export default function DecisionBriefModal({ brief: { memo, business, about, dat
           </p>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 print:mt-1.5">
             <h2 id="memo-title" className="text-2xl font-semibold tracking-tight print:text-[17pt]">{memo.memo_title}</h2>
-            <span className={`rounded-lg px-3.5 py-1.5 text-base font-semibold print:py-0.5 print:text-[11pt] ${tone === 'good' ? 'bg-good-bg text-good' : tone === 'watch' ? 'bg-warn-bg text-warn' : 'bg-bad-bg text-bad'}`}>{verdict}</span>
+            <span className={`rounded-full px-4 py-1.5 text-base font-semibold print:py-0.5 print:text-[11pt] ${tone === 'good' ? 'bg-good-bg text-good' : tone === 'watch' ? 'bg-warn-bg text-warn' : 'bg-bad-bg text-bad'}`}>{verdict}</span>
           </div>
         </header>
 

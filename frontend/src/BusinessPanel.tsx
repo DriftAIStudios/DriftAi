@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronDown, Gavel, LoaderCircle, RotateCcw } from 'lucide-react'
+import { ArrowRight, ChevronDown, Gavel, LoaderCircle } from 'lucide-react'
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { LIMITS } from './fallbackEngine.ts'
 import type { Inputs, PlanKey } from './types.ts'
@@ -21,7 +21,7 @@ function Field({ k, label, value, onChange, unit, hint, slider }: FieldProps) {
     <div>
       <div className="flex min-h-11 items-center justify-between gap-3">
         <label htmlFor={id} className="text-[13px] leading-tight text-soft">{label}</label>
-        <div className={`flex h-9 w-[124px] shrink-0 items-center rounded-lg border bg-bg px-2 focus-within:border-soft ${bad ? 'border-bad' : 'border-line'}`}>
+        <div className={`flex h-9 w-[128px] shrink-0 items-center rounded-full border bg-panel px-3 focus-within:border-soft ${bad ? 'border-bad' : 'border-line'}`}>
           {money && <span className="num text-faint">$</span>}
           <input id={id} inputMode={whole ? 'numeric' : 'decimal'} autoComplete="off" value={draft ?? (money && !Number.isInteger(value) ? value.toFixed(2) : String(value))} aria-invalid={bad} aria-describedby={bad || hint ? `${id}-note` : undefined}
             onFocus={e => e.target.select()} onBlur={() => setDraft(null)} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
@@ -66,12 +66,11 @@ interface Props {
   active: PlanKey
   onActive: (p: PlanKey) => void
   onCopy: () => void
-  onUndo?: () => void
   convening: boolean
   onConvene: () => void
 }
 
-export default function BusinessPanel({ name, onName, inputs: i, onChange, comparing, active, onActive, onCopy, onUndo, convening, onConvene }: Props) {
+export default function BusinessPanel({ name, onName, inputs: i, onChange, comparing, active, onActive, onCopy, convening, onConvene }: Props) {
   const nameId = useId()
   const field = (k: Key, label: string, rest: Partial<FieldProps> = {}) => <Field key={`${active}-${k}`} k={k} label={label} value={i[k]} onChange={onChange} {...rest} />
   const lost = Math.round((1 - 1.1 ** -i.price_elasticity) * 100)
@@ -80,21 +79,18 @@ export default function BusinessPanel({ name, onName, inputs: i, onChange, compa
   return (
     <section aria-labelledby={`${nameId}-h`} className="flex flex-col" style={{ '--accent': planColor(comparing ? active : 'A') } as CSSProperties}>
       <div className="flex min-h-11 items-center justify-between">
-        <h2 id={`${nameId}-h`} className="text-base font-semibold">My business</h2>
-        <button type="button" onClick={onUndo} disabled={!onUndo} className="flex min-h-11 items-center gap-1.5 text-[13px] text-soft hover:text-ink disabled:opacity-40">
-          <RotateCcw size={14} aria-hidden /> Undo
-        </button>
+        <h2 id={`${nameId}-h`} className="text-base font-medium">My business</h2>
       </div>
       <label htmlFor={nameId} className="sr-only">Business name</label>
       <input id={nameId} value={name} maxLength={120} onChange={e => onName(e.target.value)} placeholder="Business name" autoComplete="organization"
-        className="mb-4 h-11 rounded-lg border border-line bg-bg px-3 text-[15px] placeholder:text-faint" />
+        className="mb-4 h-11 rounded-full border border-line bg-panel px-4 text-[15px] placeholder:text-faint" />
 
       {comparing && (
         <div className="mb-4">
-          <div role="group" aria-label="Plan to edit" className="grid grid-cols-2 gap-1 rounded-lg bg-raised p-1">
+          <div role="group" aria-label="Plan to edit" className="grid grid-cols-2 gap-1 rounded-full bg-raised p-1">
             {(['A', 'B'] as const).map(p => (
               <button key={p} type="button" aria-pressed={active === p} onClick={() => onActive(p)}
-                className={`flex h-9 items-center justify-center gap-2 rounded-md text-[13px] font-medium ${active === p ? 'bg-panel text-ink shadow-sm' : 'text-soft hover:text-ink'}`}>
+                className={`flex h-9 items-center justify-center gap-2 rounded-full text-[13px] font-medium ${active === p ? 'bg-panel text-ink shadow-sm' : 'text-soft hover:text-ink'}`}>
                 <span className="size-2.5 rounded-full" style={{ background: planColor(p) }} /> Edit Plan {p}
               </button>
             ))}
@@ -123,9 +119,9 @@ export default function BusinessPanel({ name, onName, inputs: i, onChange, compa
         {field('ad_sensitivity', 'Ad strength', { hint: `At this budget, ads bring in about ${fromAds} ${fromAds === 1 ? 'sale' : 'sales'} a day.` })}
       </Section>
 
-      <div className="sticky bottom-0 -mx-4 border-t border-line bg-panel px-4 pb-4 pt-3">
+      <div className="sticky bottom-0 -mx-4 border-t border-line bg-bg px-4 pb-4 pt-3">
         <button type="button" onClick={onConvene} disabled={convening}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-cta font-semibold text-cta-ink transition-opacity hover:opacity-90 disabled:opacity-70">
+          className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-cta font-semibold text-cta-ink transition-opacity hover:opacity-90 disabled:opacity-70">
           {convening ? <><LoaderCircle size={18} aria-hidden className="animate-spin" /> The board is meeting…</> : <><Gavel size={18} aria-hidden /> Convene 8-Bot Brief</>}
         </button>
       </div>

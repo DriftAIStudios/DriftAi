@@ -11,28 +11,26 @@
 
 :root {
   color-scheme: dark;
-  --bg: #0b1220; --panel: #111a2b; --raised: #1a2538; --line: #243149; --rail: #33425c;
-  --ink: #e8eef7; --soft: #a9b6ca; --faint: #8796af;
-  --cta: #e8eef7; --cta-ink: #0b1220;
-  --plan-a: #4c8dff; --plan-b: #e0559b; --peak: #34d399;
+  --bg: #1e1d1d; --panel: #191919; --raised: #2a2928; --line: #383836; --rail: #4d4c4a;
+  --ink: #e6e5e3; --soft: #a9a8a5; --faint: #93928f;
+  --cta: #e6e5e3; --cta-ink: #1e1d1d;
+  --plan-a: #e6e5e3; --plan-b: #5b9dff; --peak: #34d399; --cost: #7d7c79;
   --good: #34d399; --warn: #fbbf24; --bad: #fb7185;
-  --cost: #64748f;
-  --good-bg: color-mix(in oklab, #34d399 13%, var(--panel)); --warn-bg: color-mix(in oklab, #fbbf24 12%, var(--panel)); --bad-bg: color-mix(in oklab, #fb7185 13%, var(--panel));
+  --good-bg: color-mix(in oklab, #34d399 13%, var(--bg)); --warn-bg: color-mix(in oklab, #fbbf24 12%, var(--bg)); --bad-bg: color-mix(in oklab, #fb7185 13%, var(--bg));
   --zone: rgb(255 255 255 / 0.028);
   /* Bot colours come from the server. This mix keeps them readable on either theme. */
   --bot-mix: #fff 0%;
 }
 :root[data-theme='light'], .paper {
   color-scheme: light;
-  --bg: #f4f6fa; --panel: #fff; --raised: #edf1f6; --line: #dae1eb; --rail: #c6d0de;
-  --ink: #0f172a; --soft: #46546a; --faint: #5a687e;
-  --cta: #0f172a; --cta-ink: #fff;
-  --plan-a: #2563eb; --plan-b: #c0317f; --peak: #047857;
+  --bg: #f9f8f6; --panel: #fefefc; --raised: #efede9; --line: #e4e1dc; --rail: #cbc8c2;
+  --ink: #2c2c2b; --soft: #5f5e5b; --faint: #6c6b67;
+  --cta: #2c2c2b; --cta-ink: #fefefc;
+  --plan-a: #2c2c2b; --plan-b: #2563eb; --peak: #047857; --cost: #94928e;
   --good: #047857; --warn: #92500a; --bad: #be123c;
-  --cost: #94a3b8;
   --good-bg: #dcf5ea; --warn-bg: #fdf0d3; --bad-bg: #fde6eb;
-  --zone: rgb(15 23 42 / 0.03);
-  --bot-mix: #0f172a 52%;
+  --zone: rgb(44 44 43 / 0.03);
+  --bot-mix: #2c2c2b 52%;
 }
 
 @theme inline {
@@ -51,7 +49,7 @@
 body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
-:focus-visible { outline: 2px solid var(--plan-a); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
 .bot { --bot: color-mix(in oklab, var(--bot-raw), var(--bot-mix)); }
 .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--rail) transparent; }
@@ -71,7 +69,11 @@ input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px 
 input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--accent); }
 
 .flash { animation: flash 1.8s ease-out; }
-@keyframes flash { 0%, 35% { box-shadow: 0 0 0 2px var(--plan-a); background: var(--raised); } }
+@keyframes flash { 0%, 35% { box-shadow: inset 0 0 0 2px var(--ink); background: var(--raised); } }
+.pop { animation: pop 0.16s ease-out; }
+@keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+.recording { animation: recording 1.4s ease-in-out infinite; }
+@keyframes recording { 50% { opacity: 0.35; } }
 .typing span { animation: typing 1.1s infinite; }
 .typing span:nth-child(2) { animation-delay: 0.15s; }
 .typing span:nth-child(3) { animation-delay: 0.3s; }
@@ -91,4 +93,11 @@ input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(
   .brief .paper { max-width: none !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; font-size: 9.5pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .brief section, .brief article, .brief li, .brief header { break-inside: avoid; }
   .no-print { display: none !important; }
+  /* A note prints on its own, without the sidebar or panels. */
+  #root:has(.note-page) :is(aside, header) { display: none !important; }
+  #root:has(.note-page) :is(div, main) { display: block; height: auto !important; overflow: visible !important; }
+  html:has(.note-page):not(:has(.brief)) { font-size: 12.5px; }
+  .note-page { --ink: #2c2c2b; --soft: #5f5e5b; --faint: #6c6b67; color-scheme: light; color: var(--ink); max-width: none !important; padding: 0 !important; }
+  .note-page li { break-inside: avoid; }
+  .note-page input::placeholder { color: var(--ink); }
 }

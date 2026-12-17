@@ -15,7 +15,7 @@ export function KpiStrip({ m, flash }: { m: Metrics; flash: Flash }) {
   const belowCost = m.warnings.includes('price_below_unit_cost')
   const spare = m.demand - m.break_even_units, tone = gapTone(m)
   const card = (id: string, label: string, value: string, below: ReactNode, color = '', wide = '') => (
-    <div key={flash.changed.has(id) ? `${id}-${flash.n}` : id} className={`rounded-xl border border-line bg-panel p-3.5 ${wide} ${flash.changed.has(id) ? 'flash' : ''}`}>
+    <div key={flash.changed.has(id) ? `${id}-${flash.n}` : id} className={`bg-panel px-4 py-3.5 ${wide} ${flash.changed.has(id) ? 'flash' : ''}`}>
       <p className="text-[13px] text-soft">{label}</p>
       <p className={`num mt-1 text-[22px] font-semibold leading-tight @min-[700px]:text-[19px] @min-[900px]:text-[22px] ${color}`}>{value}</p>
       <div className="mt-1.5 flex min-h-5 flex-wrap items-center gap-1.5 text-xs text-faint">{below}</div>
@@ -23,7 +23,7 @@ export function KpiStrip({ m, flash }: { m: Metrics; flash: Flash }) {
   )
   return (
     <div className="@container">
-      <div className="grid grid-cols-2 gap-2.5 @min-[700px]:grid-cols-5">
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-[20px] border border-line bg-line @min-[700px]:grid-cols-5">
         {card('profit', 'Net daily profit', usd(m.net_daily_profit), <span className="num">{usd(m.monthly_net_profit, 0)} a month</span>,
           m.net_daily_profit < 0 ? 'text-bad' : 'text-good', 'col-span-2 @min-[700px]:col-span-1')}
         {card('volume', 'Daily sales', m.demand.toLocaleString(), <>
@@ -47,7 +47,7 @@ export function Alerts({ m }: { m: Metrics }) {
   return (
     <div aria-live="polite" className="contents">
       {items.map(([tone, Icon, text]) => (
-        <p key={text} className={`flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-[13px] font-medium ${tone === 'alert' ? 'bg-bad-bg text-bad' : 'bg-warn-bg text-warn'}`}>
+        <p key={text} className={`flex items-start gap-2.5 rounded-2xl px-4 py-2.5 text-[13px] font-medium ${tone === 'alert' ? 'bg-bad-bg text-bad' : 'bg-warn-bg text-warn'}`}>
           <Icon size={16} aria-hidden className="mt-0.5 shrink-0" /> {text}
         </p>
       ))}

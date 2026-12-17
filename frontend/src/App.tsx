@@ -1,22 +1,29 @@
-import { Moon, Sun } from 'lucide-react'
+import { ChevronLeft, Menu, RotateCcw } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as api from './api.ts'
-import BotBoardDock from './BotBoardDock.tsx'
+import BotBoardDock, { type Entry } from './BotBoardDock.tsx'
 import BusinessPanel from './BusinessPanel.tsx'
+import Composer from './Composer.tsx'
 import CompareStrip from './CompareStrip.tsx'
 import DecisionBriefModal, { type Brief } from './DecisionBriefModal.tsx'
 import { BOTS } from './fallbackBots.ts'
 import * as engine from './fallbackEngine.ts'
 import { Alerts, KpiStrip, cardValues, type Flash } from './KpiStrip.tsx'
 import { MoneyFlow, SalesSwing } from './MoneyCharts.tsx'
+import NotePage from './NotePage.tsx'
+import { isAboutNotes, linesOf, runRecipe, searchNotes, NOTE_TEMPLATES, RECIPES, type Note, type NotesReply, type RecipeId } from './notes.ts'
+import Sidebar from './Sidebar.tsx'
 import SimulationChart from './SimulationChart.tsx'
-import type { BotId, BusinessType, Comparison, Inputs, PlanKey, Plans, QuickAction, Simulation, Template } from './types.ts'
+import type { BotId, BusinessType, ChatReply, Comparison, Inputs, PlanKey, Plans, QuickAction, Simulation, Template } from './types.ts'
 import { Pill, gapTone, gapUnclear, usd } from './ui.tsx'
 
 const SHORT_NAME: Partial<Record<BusinessType, string>> = { cafe: 'Café', retail_shop: 'Retail Shop', salon_service: 'Salon / Service', fitness_studio: 'Fitness Studio' }
+const EXAMPLE_NAMES: Partial<Record<BusinessType, string>> = { cafe: 'My Café', retail_shop: 'My Shop', salon_service: 'My Salon', fitness_studio: 'My Studio' }
 const LINK_TEXT: Record<api.Link, string> = {
   'built-in': 'Using the built-in engine and bots.', connected: 'Connected to the Drift server.', lost: 'Cannot reach the Drift server, so the built-in engine is answering.',
 }
+
+const TYPES: BusinessType[] = [...engine.TEMPLATES.map(t => t.business_type), 'other']
 
 interface Doc { name: string; type: BusinessType; plans: Plans; comparing: boolean; active: PlanKey }
 interface Results { A: Simulation; B: Simulation; comparison: Comparison }
@@ -30,8 +37,16 @@ function load(): Doc {
   const fresh: Doc = { name: 'My Café', type: 'cafe', plans: { A: inputs, B: inputs }, comparing: false, active: 'A' }
   try {
     const old = JSON.parse(localStorage.getItem('drift-plans') ?? 'null') as Doc | null
-    return old && typeof old.name === 'string' && isInputs(old.plans?.A) && isInputs(old.plans?.B) && (old.active === 'A' || old.active === 'B') ? { ...fresh, ...old } : fresh
+    return old && typeof old.name === 'string' && isInputs(old.plans?.A) && isInputs(old.plans?.B) && (old.active === 'A' || old.active === 'B') 
+      ? { ...fresh, ...old, comparing: old.comparing === true, type: TYPES.includes(old.type) ? old.type : 'other' } : fresh
   } catch { return fresh }
+}
+function loadNotes(): Note[] {
+  try {
+    const old = JSON.parse(localStorage.getItem('drift-notes') ?? '[]') as Note[]
+    return Array.isArray(old) ? old.filter(n => n && typeof n.id === 'string' && typeof n.title === 'string' && typeof n.body === 'string' && typeof n.created === 'number' && n.template in NOTE_TEMPLATES)
+      .map(n => ({ ...n, done: Array.isArray(n.done) ? n.done : [], enhanced: n.enhanced && typeof n.enhanced.body === 'string' && isInputs(n.enhanced.inputs) ? n.enhanced : null })) : []
+  } catch { return [] }
 }
 const solve = (p: Plans): Results => ({ A: engine.simulate(p.A), B: engine.simulate(p.B), comparison: engine.compare(p.A, p.B) })
 
@@ -44,7 +59,15 @@ export default function App() {
   const [templates, setTemplates] = useState<Template[]>(engine.TEMPLATES)
   const [bots, setBots] = useState(BOTS)
   const [flash, setFlash] = useState<Flash>({ n: 0, changed: new Set() })
-  const [dockOpen, setDockOpen] = useState(true)
+  const [notes, setNotes] = useState(loadNotes)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [deleted, setDeleted] = useState<Note | null>(null)
+  const [notSaved, setNotSaved] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const [tab, setTab] = useState<'numbers' | 'board'>('numbers')
+  const [target, setTarget] = useState<BotId | 'auto'>('auto')
+  const [log, setLog] = useState<Entry[]>([])
+  const [waiting, setWaiting] = useState<BotId | 'auto' | null>(null)
   const [convening, setConvening] = useState(false)
   const [brief, setBrief] = useState<Brief | null>(null)
   const [light, setLight] = useState(() => document.documentElement.dataset.theme === 'light')
@@ -56,6 +79,15 @@ export default function App() {
 
   useEffect(() => { void api.getTemplates().then(setTemplates); void api.getBots().then(setBots) }, [])
   useEffect(() => { try { localStorage.setItem('drift-plans', JSON.stringify(doc)) } catch { /* private browsing */ } }, [doc])
+
+  useEffect(() => {
+    try { localStorage.setItem('drift-notes', JSON.stringify(notes)); setNotSaved(false) } catch { setNotSaved(notes.length > 0) }
+  }, [notes])
+  useEffect(() => {
+    if (!deleted) return
+    const timer = setTimeout(() => setDeleted(null), 8000)
+    return () => clearTimeout(timer)
+  }, [deleted])
 
   // The server gets one request 50 ms after the last change, and a newer change cancels it. Until it answers, the screen shows the
   // built-in engine's result for the same inputs, so the curve follows the slider. Both engines give identical numbers.
@@ -97,7 +129,39 @@ export default function App() {
     setFlash(f => ({ n: f.n + 1, changed: new Set(Object.keys(after).filter(k => after[k] !== before[k])) }))
     edit(`action ${a.label} ${Date.now()}`, merge(a.suggested_inputs))
   }
-  const ask = (bot: BotId | 'auto', message: string) => api.chat(bot, message, business, type, inputs, engine.summary(sim))
+
+  const nextId = useRef(0)
+  const say = (entry: { from: 'owner'; text: string } | { from: 'bot'; reply: ChatReply } | { from: 'notes'; reply: NotesReply }) => setLog(l => [...l, { id: nextId.current++, ...entry }])
+  const openNote = notes.find(n => n.id === openId)
+  async function ask(text: string) {
+    if (waiting) return
+    setTab('board')
+    say({ from: 'owner', text })
+    const written = notes.filter(n => n.title.trim() || linesOf(n.body).length)
+    if (target === 'auto' && written.length && isAboutNotes(text)) return say({ from: 'notes', reply: searchNotes(text, written) })
+    setWaiting(target)
+    const reply = await api.chat(target, text, business, type, inputs, engine.summary(sim))
+    setWaiting(null)
+    say({ from: 'bot', reply })
+  }
+  function recipe(id: RecipeId) {
+    setTab('board')
+    say({ from: 'owner', text: RECIPES.find(r => r.id === id)!.name })
+    say({ from: 'notes', reply: runRecipe(id, notes, openNote, inputs) })
+  }
+  function go(id: string | null) {
+    setOpenId(id)
+    setMenu(false)
+    // Leaving a note nobody wrote in should not leave an empty one behind.
+    setNotes(all => all.filter(n => n.id === id || n.title.trim() || n.body.trim()))
+  }
+  function newNote() {
+    const note: Note = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title: '', body: '', template: 'quick', created: Date.now(), done: [], enhanced: null }
+    setNotes(all => [...all.filter(n => n.title.trim() || n.body.trim()), note])
+    setOpenId(note.id)
+    setMenu(false)
+  }
+  const changeNote = (id: string, change: Partial<Note>) => setNotes(all => all.map(n => (n.id === id ? { ...n, ...change } : n)))
 
   async function convene() {
     setConvening(true)
@@ -113,65 +177,93 @@ export default function App() {
     setLight(!light)
   }
 
-  const pill = (on: boolean) => `h-9 shrink-0 whitespace-nowrap rounded-lg px-3 text-[13px] font-medium pointer-coarse:h-11 ${on ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`
+  const pill = (on: boolean) => `h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 text-[13px] pointer-coarse:h-11 ${on ? 'bg-raised text-ink' : 'text-soft hover:bg-raised hover:text-ink'}`
+  const bot = bots.find(b => b.bot_id === target)
   return (
-    <div className="flex min-h-dvh flex-col xl:h-dvh">
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line bg-panel px-4 py-2">
-        <h1 className="flex h-11 items-center gap-2 text-lg font-semibold tracking-tight">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" strokeLinecap="round" strokeWidth="2.25" aria-hidden><path d="M3 19C7 19 8 6 12.5 6S17 14 21 14" stroke="var(--plan-a)" /><circle cx="12.5" cy="6" r="2.5" fill="var(--peak)" /></svg>
-          Drift
-        </h1>
-        <div role="group" aria-label="Start from an example business" className="scroll-thin order-last -mx-1 flex w-full gap-0.5 overflow-x-auto px-1 lg:order-none lg:w-auto">
-          {templates.map(t => (
-            <button key={t.business_type} type="button" aria-pressed={type === t.business_type} className={pill(type === t.business_type)}
-              onClick={() => edit('template', d => ({ ...d, type: t.business_type, plans: { A: t.inputs, B: t.inputs }, name: /^My (Café|Shop|Salon|Studio)$/.test(d.name) ? ({ cafe: 'My Café', retail_shop: 'My Shop', salon_service: 'My Salon', fitness_studio: 'My Studio' } as Record<string, string>)[t.business_type] ?? d.name : d.name }))}>
-              {SHORT_NAME[t.business_type] ?? t.name}
-            </button>
-          ))}
-          <button type="button" aria-pressed={type === 'other'} className={pill(type === 'other')} title="Keeps the numbers you have entered" onClick={() => edit('template', d => ({ ...d, type: 'other' }))}>Other</button>
-        </div>
-        <div className="ml-auto flex items-center gap-2">
-          <span className="hidden sm:block"><Pill tone={gapTone(sim)}>
-            <span className="num">{gapUnclear(sim) ? 'Best price unclear' : gapTone(sim) === 'good' ? 'At your best price' : `${usd(-sim.drift_gap)} a day left on the table`}</span>
-          </Pill></span>
-          <div role="group" aria-label="View" className="flex rounded-lg border border-line p-0.5">
-            {[false, true].map(c => (
-              <button key={String(c)} type="button" aria-pressed={comparing === c} onClick={() => setDoc(d => ({ ...d, comparing: c, active: c ? 'B' : 'A' }))}
-                className={`h-8 rounded-md px-2.5 text-[13px] font-medium pointer-coarse:h-10 ${comparing === c ? 'bg-raised text-ink' : 'text-soft hover:text-ink'}`}>{c ? 'Compare A vs. B' : 'Single Plan'}</button>
-            ))}
-          </div>
-          <button type="button" onClick={toggleTheme} aria-label={light ? 'Use dark mode' : 'Use light mode'} className="grid size-11 place-items-center rounded-lg text-soft hover:text-ink">{light ? <Moon size={18} /> : <Sun size={18} />}</button>
-        </div>
-      </header>
+    <div className="grid min-h-dvh grid-cols-1 lg:h-dvh lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[244px_minmax(0,1fr)_350px]">
+      <Sidebar notes={notes} openId={openId} onOpen={go} onNew={newNote} light={light} onTheme={toggleTheme} shown={menu} onHide={() => setMenu(false)} />
 
-      <div className={`grid min-h-0 flex-1 lg:grid-cols-[300px_minmax(0,1fr)] ${dockOpen ? 'xl:grid-cols-[310px_minmax(0,1fr)_370px]' : 'xl:grid-cols-[310px_minmax(0,1fr)_60px]'}`}>
-        <main className="scroll-thin flex min-w-0 flex-col gap-3 p-3 sm:p-4 lg:col-start-2 lg:row-start-1 xl:overflow-y-auto">
-          {comparing && (
-            <p className="flex items-center gap-2 text-[13px] text-soft"><span className="size-2.5 rounded-full" style={{ background: active === 'A' ? 'var(--plan-a)' : 'var(--plan-b)' }} />Showing Plan {active}, the one you are editing</p>
-          )}
-          <KpiStrip m={sim} flash={flash} />
-          <Alerts m={sim} />
-          {comparing && <CompareStrip delta={results.comparison.delta} />}
-          <section aria-labelledby="curve" className="rounded-xl border border-line bg-panel p-4">
-            <h2 id="curve" className="mb-3 font-semibold">Daily profit at every price</h2>
-            <SimulationChart active={active} plans={(comparing ? ['A', 'B'] as const : ['A'] as const).map(key => ({ key, price: plans[key].avg_price, usualPrice: plans[key].baseline_price, sensitivity: plans[key].price_elasticity, sim: results[key] }))} />
-          </section>
-          <div className="@container">
-            <div className="grid gap-3 @min-[620px]:grid-cols-2">
-              <MoneyFlow m={sim} ads={inputs.daily_ad_spend} />
-              <SalesSwing inputs={inputs} demand={sim.demand} />
+      <main className="relative flex min-w-0 flex-col lg:min-h-0">
+        <header className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5">
+          <button type="button" onClick={() => setMenu(true)} aria-label="Open the menu" className="-ml-2 grid size-11 place-items-center rounded-full text-soft hover:text-ink xl:hidden"><Menu size={19} /></button>
+          {openNote ? (
+            <button type="button" onClick={() => go(null)} className={`${pill(false)} flex items-center gap-1 pl-2`}><ChevronLeft size={16} aria-hidden /> My numbers</button>
+          ) : (
+            <div role="group" aria-label="Start from an example business" className="scroll-thin order-last flex w-full gap-0.5 overflow-x-auto 2xl:order-none 2xl:w-auto">
+              {templates.map(t => (
+                <button key={t.business_type} type="button" aria-pressed={type === t.business_type} className={pill(type === t.business_type)}
+                  onClick={() => edit('template', d => ({ ...d, type: t.business_type, plans: { A: t.inputs, B: t.inputs }, name: Object.values(EXAMPLE_NAMES).includes(d.name) ? EXAMPLE_NAMES[t.business_type] ?? d.name : d.name }))}>
+                  {SHORT_NAME[t.business_type] ?? t.name}
+                </button>
+              ))}
+              <button type="button" aria-pressed={type === 'other'} className={pill(type === 'other')} title="Keeps the numbers you have entered" onClick={() => edit('template', d => ({ ...d, type: 'other' }))}>Other</button>
             </div>
+          )}
+          <div className="ml-auto flex items-center gap-2.5">
+            <button type="button" onClick={undo} disabled={!past.length} className="flex h-9 items-center gap-1.5 rounded-full px-2 text-[13px] text-soft hover:text-ink disabled:opacity-40 pointer-coarse:h-11"><RotateCcw size={14} aria-hidden /> Undo</button>
+            <span className="hidden sm:block"><Pill tone={gapTone(sim)}>
+              <span className="num">{gapUnclear(sim) ? 'Best price unclear' : gapTone(sim) === 'good' ? 'At your best price' : `${usd(-sim.drift_gap)} a day left on the table`}</span>
+            </Pill></span>
+            {!openNote && <div role="group" aria-label="View" className="flex rounded-full bg-raised p-0.5">
+              {[false, true].map(c => (
+                <button key={String(c)} type="button" aria-pressed={comparing === c} onClick={() => setDoc(d => ({ ...d, comparing: c, active: c ? 'B' : 'A' }))}
+                  className={`h-8 rounded-full px-3 text-[13px] pointer-coarse:h-10 ${comparing === c ? 'bg-panel text-ink shadow-sm' : 'text-soft hover:text-ink'}`}>{c ? 'Compare A vs. B' : 'Single Plan'}</button>
+              ))}
+            </div>}
           </div>
-        </main>
-        <aside className="scroll-thin border-line bg-panel px-4 pt-2 max-lg:border-t lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:border-r xl:row-span-1 xl:overflow-y-auto">
-          <BusinessPanel name={doc.name} onName={name => setDoc(d => ({ ...d, name }))} inputs={inputs} onChange={(k, v) => edit(`${active} ${k}`, merge({ [k]: v }))}
-            comparing={comparing} active={active} onActive={p => setDoc(d => ({ ...d, active: p }))} onCopy={() => edit(`copy ${Date.now()}`, d => ({ ...d, plans: { A: d.plans.A, B: d.plans.A } }))}
-            onUndo={past.length ? undo : undefined} convening={convening} onConvene={() => void convene()} />
-        </aside>
-        <aside className="min-w-0 border-line bg-panel max-xl:border-t lg:col-start-2 xl:col-start-3 xl:row-start-1 xl:min-h-0 xl:border-l">
-          <BotBoardDock bots={bots} open={dockOpen} onOpen={setDockOpen} inputs={inputs} planName={comparing ? `Plan ${active}` : 'your plan'} ask={ask} onAction={applyAction} status={LINK_TEXT[link]} />
-        </aside>
-      </div>
+        </header>
+
+        <div className="scroll-thin flex flex-1 flex-col gap-3 px-3 pb-6 sm:px-4 lg:min-h-0 lg:overflow-y-auto lg:pb-28">
+          {openNote ? (
+            <NotePage key={openNote.id} note={openNote} inputs={inputs} onChange={c => changeNote(openNote.id, c)} onEnhance={() => changeNote(openNote.id, { enhanced: { body: openNote.body, inputs, type } })}
+              onDelete={() => { setDeleted(openNote); setNotes(all => all.filter(n => n.id !== openNote.id)); setOpenId(null) }}
+              onTry={c => applyAction({ label: 'note', suggested_inputs: c })} onLoadNumbers={i => applyAction({ label: 'note', suggested_inputs: i })} />
+          ) : (
+            <>
+              {comparing && (
+                <p className="flex items-center gap-2 px-1 text-[13px] text-soft"><span className="size-2.5 rounded-full" style={{ background: active === 'A' ? 'var(--plan-a)' : 'var(--plan-b)' }} />Showing Plan {active}, the one you are editing</p>
+              )}
+              <KpiStrip m={sim} flash={flash} />
+              <Alerts m={sim} />
+              {comparing && <CompareStrip delta={results.comparison.delta} />}
+              <section aria-labelledby="curve" className="rounded-[20px] border border-line bg-panel p-4">
+                <h2 id="curve" className="mb-3 font-medium">Daily profit at every price</h2>
+                <SimulationChart active={active} plans={(comparing ? ['A', 'B'] as const : ['A'] as const).map(key => ({ key, price: plans[key].avg_price, usualPrice: plans[key].baseline_price, sensitivity: plans[key].price_elasticity, sim: results[key] }))} />
+              </section>
+              <div className="@container">
+                <div className="grid gap-3 @min-[620px]:grid-cols-2">
+                  <MoneyFlow m={sim} ads={inputs.daily_ad_spend} />
+                  <SalesSwing inputs={inputs} demand={sim.demand} />
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="no-print pointer-events-none inset-x-0 bottom-0 z-30 bg-linear-to-t from-bg from-55% to-transparent px-3 pb-3 pt-6 *:pointer-events-auto max-lg:fixed lg:absolute lg:px-4 lg:pb-4">
+          {deleted && <p role="status" className="pop mx-auto mb-2 flex w-fit items-center gap-3 rounded-full bg-cta px-4 text-[13px] text-cta-ink">Note deleted <button type="button" onClick={() => { setNotes(all => [...all, deleted]); setOpenId(deleted.id); setDeleted(null) }} className="h-10 font-semibold underline underline-offset-4">Undo</button></p>}
+          {notSaved && <p role="alert" className="mx-auto mb-2 w-fit rounded-full bg-bad-bg px-4 py-2 text-[13px] text-bad">Your browser is not saving notes. Copy anything you need before closing this page.</p>}
+          <Composer placeholder={bot ? `Ask the ${bot.role}` : notes.length ? 'Ask about your numbers or notes' : 'Ask anything about your business'} busy={!!waiting} onAsk={t => void ask(t)} onRecipe={recipe} />
+        </div>
+      </main>
+
+      <aside className={`flex min-w-0 flex-col border-line bg-bg max-lg:border-t lg:min-h-0 lg:border-l ${tab === 'board' ? 'max-lg:fixed max-lg:inset-0 max-lg:z-20 max-lg:pb-[84px]' : 'max-lg:pb-[84px]'}`}>
+        <div role="tablist" aria-label="Side panel" className="mx-4 my-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-full bg-raised p-1">
+          {([['numbers', 'Edit numbers'], ['board', 'Ask the board']] as const).map(([t, name]) => (
+            <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-9 rounded-full text-[13px] font-medium pointer-coarse:h-11 ${tab === t ? 'bg-panel text-ink shadow-sm' : 'text-soft hover:text-ink'}`}>{name}</button>
+          ))}
+        </div>
+        {tab === 'numbers' ? (
+          <div className="scroll-thin min-h-0 flex-1 px-4 lg:overflow-y-auto">
+            <BusinessPanel name={doc.name} onName={name => setDoc(d => ({ ...d, name }))} inputs={inputs} onChange={(k, v) => edit(`${active} ${k}`, merge({ [k]: v }))}
+              comparing={comparing} active={active} onActive={p => setDoc(d => ({ ...d, active: p }))} onCopy={() => edit(`copy ${Date.now()}`, d => ({ ...d, plans: { A: d.plans.A, B: d.plans.A } }))}
+              convening={convening} onConvene={() => void convene()} />
+          </div>
+        ) : (
+          <BotBoardDock bots={bots} log={log} waiting={waiting} target={target} onTarget={setTarget} inputs={inputs} planName={comparing ? `Plan ${active}` : 'your plan'} ask={t => void ask(t)} onAction={applyAction}
+            onOpenNote={id => { go(id); if (innerWidth < 1024) setTab('numbers') }} status={LINK_TEXT[link]} />
+        )}
+      </aside>
       {brief && <DecisionBriefModal brief={brief} bots={bots} onClose={() => setBrief(null)} />}
     </div>
   )

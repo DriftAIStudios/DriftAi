@@ -14,8 +14,8 @@ export function MoneyFlow({ m, ads }: { m: Metrics; ads: number }) {
   ]
   const lo = Math.min(...rows.map(r => r.from)), span = Math.max(...rows.map(r => r.to)) - lo || 1
   return (
-    <section aria-labelledby="flow" className="rounded-xl border border-line bg-panel p-4">
-      <h2 id="flow" className="font-semibold">Where each day's money goes</h2>
+    <section aria-labelledby="flow" className="rounded-[20px] border border-line bg-panel p-4">
+      <h2 id="flow" className="font-medium">Where each day's money goes</h2>
       <dl className="mt-4 space-y-2.5">
         {rows.map((r, n) => (
           <div key={n} className={`grid grid-cols-[60px_1fr_92px] items-center gap-3 ${n === rows.length - 1 ? 'border-t border-line pt-2.5 font-semibold' : ''}`}>
@@ -42,8 +42,8 @@ export function SalesSwing({ inputs, demand }: { inputs: Inputs; demand: number 
   const short = (v: unknown) => (typeof v === 'number' ? usd(v, 0) : '')
   const bars = [['up', 'var(--good)', 'top'], ['down', 'var(--bad)', 'bottom']] as const
   return (
-    <section aria-labelledby="swing" className="rounded-xl border border-line bg-panel p-4">
-      <h2 id="swing" className="font-semibold">Daily profit if sales rise or fall</h2>
+    <section aria-labelledby="swing" className="rounded-[20px] border border-line bg-panel p-4">
+      <h2 id="swing" className="font-medium">Daily profit if sales rise or fall</h2>
       <div className="mt-2 h-[214px]" role="img" aria-label={data.map(d => `${d.change}: ${usd(d.net)}`).join(', ')}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 20, right: 0, bottom: 0, left: 0 }} barCategoryGap="22%" accessibilityLayer={false}>

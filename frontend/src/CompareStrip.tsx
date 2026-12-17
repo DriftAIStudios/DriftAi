@@ -13,7 +13,7 @@ const ROWS: { key: keyof Delta; label: string; better: 1 | -1 | 0; show: (n: num
 
 export default function CompareStrip({ delta }: { delta: Delta }) {
   return (
-    <section aria-label="Plan B compared with Plan A" className="@container rounded-xl border border-line bg-panel p-3.5">
+    <section aria-label="Plan B compared with Plan A" className="@container rounded-[20px] border border-line bg-panel p-4">
       <h2 className="text-[13px] text-soft">If you move from Plan A to Plan B</h2>
       <dl className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-3 @min-[480px]:grid-cols-3 @min-[800px]:grid-cols-6">
         {ROWS.map(({ key, label, better, show }) => {

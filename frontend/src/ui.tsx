@@ -2,17 +2,14 @@ import { ChartLine, CircleDollarSign, Gavel, HardHat, HeartHandshake, Megaphone,
 import type { CSSProperties, ReactNode } from 'react'
 import type { Bot, Metrics, PlanKey, Status } from './types.ts'
 
-/** $1,234.50, with cents only where they help. */
-export const usd = (x: number, cents = 2) =>
-  `${x < 0 && Number(x.toFixed(cents)) !== 0 ? '−' : ''}$${Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: cents, maximumFractionDigits: cents })}`
-export const signed = (x: number, show: (n: number) => string = String) => (x > 0 ? '+' : x < 0 ? '−' : '') + show(Math.abs(x))
+export { signed, usd } from './format.ts'
 
 export const planColor = (p: PlanKey) => (p === 'A' ? 'var(--plan-a)' : 'var(--plan-b)')
 
 const TONES: Record<Status, string> = { good: 'bg-good-bg text-good', watch: 'bg-warn-bg text-warn', alert: 'bg-bad-bg text-bad' }
 export const toneText: Record<Status, string> = { good: 'text-good', watch: 'text-warn', alert: 'text-bad' }
 export const Pill = ({ tone, children }: { tone: Status; children: ReactNode }) => (
-  <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>
+  <span className={`inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${TONES[tone]}`}>{children}</span>
 )
 
 /** The best price is only the highest one searched, so the gap to it is not a finding. */
