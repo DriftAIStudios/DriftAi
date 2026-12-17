@@ -1,0 +1,19 @@
+{
+  "ranges": {
+    "price": { "min": 3, "max": 8, "step": 0.05 },
+    "adSpend": { "min": 0, "max": 200, "step": 5 },
+    "wage": { "min": 15, "max": 25, "step": 0.5 }
+  },
+  "shared": {
+    "baseDemand": 420, "demandSlope": 48, "adLiftMax": 0.5, "adLiftScale": 60,
+    "cupsPerBarista": 60, "shiftHours": 8, "fixedCost": 120
+  },
+  "scenarios": {
+    "cafe": { "unitCost": 1.1, "defaults": { "price": 5, "adSpend": 40, "wage": 18 } },
+    "supply": { "unitCost": 2.6, "unitCostBefore": 1.1, "defaults": { "price": 5.75, "adSpend": 40, "wage": 18 } },
+    "runway": {
+      "unitCost": 1.1, "days": 90, "startCash": 3000, "fairPrice": 5.5, "growthPerDollar": 0.006, "growthCap": 0.02, "demandCap": 2,
+      "defaults": { "price": 6.75, "adSpend": 40, "wage": 18 }
+    }
+  }
+}

@@ -1,0 +1,86 @@
+@import 'tailwindcss';
+
+@font-face {
+  font-family: 'Inter'; font-weight: 100 900; font-display: swap;
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono'; font-weight: 100 800; font-display: swap;
+  src: url('@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: dark;
+  --bg: #000; --panel: #0a0a0a; --raised: #171717; --line: #262626; --rail: #2c2c2c;
+  --ink: #edf2f5; --soft: #a3a6a8; --faint: #85888a;
+  --cta: #fff; --cta-ink: #000;
+  --you: #4c8dff; --peak: #1fa97a;
+  --good: #4ec99b; --warn: #e5b04b; --bad: #ff7d8c;
+  --good-bg: #0c2a20; --warn-bg: #2d220c; --bad-bg: #34141a;
+  --beam: rgb(237 242 245 / 0.13); --zone: rgb(255 255 255 / 0.035);
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #fafafa; --panel: #fff; --raised: #f1f2f3; --line: #e2e4e6; --rail: #d8dadc;
+  --ink: #0b0c0d; --soft: #55595c; --faint: #6a6e71;
+  --cta: #0b0c0d; --cta-ink: #fff;
+  --you: #2463eb; --peak: #0b8f63;
+  --good: #08704c; --warn: #8a5a00; --bad: #bb2440;
+  --good-bg: #e0f4ec; --warn-bg: #fbf0d9; --bad-bg: #fde8eb;
+  --beam: rgb(36 99 235 / 0.07); --zone: rgb(0 0 0 / 0.028);
+}
+
+@theme inline {
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-bg: var(--bg); --color-panel: var(--panel); --color-raised: var(--raised);
+  --color-line: var(--line); --color-rail: var(--rail);
+  --color-ink: var(--ink); --color-soft: var(--soft); --color-faint: var(--faint);
+  --color-cta: var(--cta); --color-cta-ink: var(--cta-ink);
+  --color-you: var(--you); --color-peak: var(--peak);
+  --color-good: var(--good); --color-warn: var(--warn); --color-bad: var(--bad);
+  --color-good-bg: var(--good-bg); --color-warn-bg: var(--warn-bg); --color-bad-bg: var(--bad-bg);
+}
+
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+:focus-visible { outline: 2px solid var(--you); outline-offset: 2px; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+
+/* Light falling from the top left. */
+.beam {
+  position: absolute; inset: 0 0 auto; height: 620px; pointer-events: none; overflow: hidden;
+  mask-image: linear-gradient(#000 20%, transparent);
+}
+.beam::before {
+  content: ''; position: absolute; top: -220px; left: -8%; width: 70%; height: 900px;
+  background: linear-gradient(100deg, transparent 18%, var(--beam) 46%, transparent 74%);
+  transform: rotate(-24deg); transform-origin: top left; filter: blur(34px);
+}
+
+input[type='range'] { appearance: none; width: 100%; height: 44px; margin: -12px 0; background: transparent; cursor: grab; touch-action: pan-y; }
+input[type='range']:active { cursor: grabbing; }
+input[type='range']::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 4px;
+  background: linear-gradient(90deg, var(--ink) var(--fill), var(--rail) var(--fill));
+}
+input[type='range']::-moz-range-track { height: 4px; border-radius: 4px; background: var(--rail); }
+input[type='range']::-moz-range-progress { height: 4px; border-radius: 4px; background: var(--ink); }
+input[type='range']::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 18px; margin-top: -7px; border-radius: 50%;
+  background: var(--cta); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--ink); transition: box-shadow 0.15s;
+}
+input[type='range']::-moz-range-thumb {
+  width: 12px; height: 12px; border-radius: 50%; background: var(--cta); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--ink);
+}
+input[type='range']:hover::-webkit-slider-thumb, input[type='range']:active::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--ink), 0 0 0 7px color-mix(in srgb, var(--you) 28%, transparent); }
+input[type='range']:focus-visible { outline: none; }
+input[type='range']:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--you); }
+input[type='range']:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--you); }
+
+.you-halo { animation: halo 2.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes halo { 50% { transform: scale(1.35); opacity: 0.14; } }
+.rise { animation: rise 0.28s ease-out; }
+@keyframes rise { from { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } }
