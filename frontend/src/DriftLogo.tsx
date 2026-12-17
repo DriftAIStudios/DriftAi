@@ -12,7 +12,7 @@ export default function DriftLogo({ size = 22, showWordmark = true, className = 
   return (
     <span className={`inline-flex items-center gap-2.5 select-none ${className}`}>
       <svg
-        viewBox="0 0 28 28"
+        viewBox="0 0 100 100"
         width={size}
         height={size}
         fill="none"
@@ -20,27 +20,10 @@ export default function DriftLogo({ size = 22, showWordmark = true, className = 
         aria-hidden="true"
         className="shrink-0"
       >
-        {/* Minimal hairline square frame */}
-        <rect
-          x="1.25"
-          y="1.25"
-          width="25.5"
-          height="25.5"
-          rx="6"
-          stroke="currentColor"
-          strokeOpacity="0.22"
-          strokeWidth="1.25"
-        />
-        {/* Clean profit curve converging to optimal peak */}
-        <path
-          d="M6 19.5C9.2 19.5 10.6 9.5 14.5 9.5C18.4 9.5 19.2 16 22.5 16"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-        />
-        {/* Subtle slate-indigo peak marker (easy to swap color token) */}
-        <circle cx="14.5" cy="9.5" r="2.5" fill="var(--brand-accent, #818cf8)" />
-      </svg>
+      <path d="M17 44 C 28 34, 41 44, 53 38 C 63 33, 62 19, 50 18 C 44 17.5, 40 22, 41 26" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <path d="M17 57 C 28 47, 46 46, 56 54 C 66 62, 62 77, 50 77 C 41 77, 39 65, 29 66 C 25 66.5, 23 69, 23 71" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+      <circle cx="77" cy="48" r="7.5" fill="currentColor" />
+    </svg>
       {showWordmark && (
         <span className="text-[15px] font-semibold tracking-[-0.025em] text-ink">
           Drift
