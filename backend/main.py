@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
 
+import auth  # noqa: E402
 import bots  # noqa: E402
 import db  # noqa: E402
 import engine  # noqa: E402
@@ -22,6 +23,8 @@ from models import (  # noqa: E402
     ChatReply,
     ChatRequest,
     CompareRequest,
+    GoogleAuthRequest,
+    GoogleAuthResponse,
     Memo,
     SimulateRequest,
 )
@@ -139,3 +142,16 @@ async def post_decision_brief(body: BriefRequest, response: Response, background
     if db.enabled():
         background.add_task(db.save_brief, body.session_id, memo.model_dump())
     return memo
+
+
+# ───────── Optional Google Auth Token Verification ─────────
+
+@app.post("/api/auth/google", response_model=GoogleAuthResponse)
+def post_google_auth(body: GoogleAuthRequest) -> dict:
+    """Verify a Google Identity Services ID token when GOOGLE_CLIENT_ID is configured."""
+    try:
+        return auth.verify_google_token(body.credential)
+    except auth.AuthNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except auth.AuthInvalidTokenError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc

@@ -38,6 +38,7 @@ const CalendarView = lazy(() => import('./CalendarView.tsx'))
 const HowItWorksPage = lazy(() => import('./HowItWorksPage.tsx'))
 const DecisionBriefModal = lazy(() => import('./DecisionBriefModal.tsx'))
 const NotePage = lazy(() => import('./NotePage.tsx'))
+const SignInPage = lazy(() => import('./SignInPage.tsx'))
 
 const SHORT_NAME: Partial<Record<BusinessType, string>> = { cafe: 'Café', retail_shop: 'Retail Shop', salon_service: 'Salon / Service', fitness_studio: 'Fitness Studio' }
 const EXAMPLE_NAMES: Partial<Record<BusinessType, string>> = { cafe: 'My Café', retail_shop: 'My Shop', salon_service: 'My Salon', fitness_studio: 'My Studio' }
@@ -360,6 +361,26 @@ export default function App() {
           onNavigate={setView}
           linkStatus={link}
         />
+      </ErrorBoundary>
+    )
+  }
+  if (view === 'signin') {
+    return (
+      <ErrorBoundary fallbackTitle="Could not load Sign In">
+        <Suspense fallback={<ViewSkeleton label="Loading sign in…" />}>
+          <SignInPage
+            light={light}
+            onToggleTheme={toggleTheme}
+            onBack={() => setView('landing')}
+            onSuccess={() => {
+              void api.listCalendarEvents().then(remoteEvents => {
+                if (remoteEvents.length > 0) setCalendarEvents(remoteEvents)
+              })
+              setView('simulator')
+            }}
+            sim={sim}
+          />
+        </Suspense>
       </ErrorBoundary>
     )
   }

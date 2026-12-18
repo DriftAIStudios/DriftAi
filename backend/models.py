@@ -158,3 +158,19 @@ class LlmMemo(BaseModel):
     executive_summary: str
     top_hidden_risk_detail: str
     action_steps: list[str]
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: Annotated[str, Field(min_length=1, max_length=10_000)]
+
+
+class GoogleAuthUser(BaseModel):
+    id: str
+    email: str = ""
+    name: str = ""
+    picture: str = ""
+
+
+class GoogleAuthResponse(BaseModel):
+    user: GoogleAuthUser
+    verified: bool = True

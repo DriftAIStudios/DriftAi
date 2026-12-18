@@ -6,6 +6,7 @@ import {
   FileText,
   Gavel,
   LineChart,
+  LogOut,
   Menu,
   MessageSquare,
   Moon,
@@ -27,6 +28,7 @@ import {
   YAxis,
 } from 'recharts'
 import BotConstellation from './BotConstellation.tsx'
+import { useAuth, UserAvatar } from './auth.tsx'
 import DriftLogo from './DriftLogo.tsx'
 import * as engine from './fallbackEngine.ts'
 import type { AppView, Bot, BotId, BusinessType, Simulation, Template } from './types.ts'
@@ -156,18 +158,20 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
     }
   }, [templates])
 
+  const { user, signOut } = useAuth()
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [linkStatus, setLinkStatus] = useState<Link>(() => getLink())
 
   useEffect(() => onLink(() => setLinkStatus(getLink())), [])
   useEffect(() => {
-    if (!mobileMenuOpen) return
+    if (!mobileMenuOpen && !profileMenuOpen) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false)
+      if (e.key === 'Escape') { setMobileMenuOpen(false); setProfileMenuOpen(false) }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [mobileMenuOpen])
+  }, [mobileMenuOpen, profileMenuOpen])
 
   const utilPct = Math.round(sim.worker_utilization * 100)
   const driftGapAbs = Math.abs(sim.drift_gap)
@@ -268,6 +272,59 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
               <span className={`size-1.5 rounded-full ${linkStatus === 'live' ? 'bg-peak' : linkStatus === 'reconnecting' ? 'bg-warn' : 'bg-faint'}`} />
               {linkStatus === 'live' ? 'Live' : linkStatus === 'reconnecting' ? 'Connecting' : 'Offline'}
             </span>
+            {user ? (
+              <div className="relative hidden sm:block">
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen(o => !o)}
+                  aria-expanded={profileMenuOpen}
+                  aria-label="Account menu"
+                  className="inline-flex h-8 items-center gap-2 border border-line bg-surface-1 pl-1.5 pr-2.5 text-[12.5px] text-ink transition-colors hover:border-rail"
+                >
+                  <UserAvatar user={user} size={20} />
+                  <span className="max-w-[96px] truncate">{user.name}</span>
+                </button>
+                {profileMenuOpen && (
+                  <div className="pop absolute right-0 top-10 z-50 w-56 border border-rail bg-surface-1 p-1.5 shadow-xl">
+                    <div className="border-b border-line px-2.5 py-2">
+                      <p className="truncate text-[13px] font-medium text-ink">{user.name}</p>
+                      {user.email && <p className="truncate text-[12px] text-faint">{user.email}</p>}
+                      <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.06em] text-soft">
+                        {user.provider === 'google'
+                          ? user.verified
+                            ? 'Google · Verified'
+                            : 'Google · Local token'
+                          : user.provider === 'email-local'
+                            ? 'Local preview'
+                            : 'Guest session'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setProfileMenuOpen(false); onStart() }}
+                      className="mt-1 flex h-9 w-full items-center gap-2 px-2.5 text-left text-[12.5px] text-soft transition-colors hover:bg-surface-2 hover:text-ink"
+                    >
+                      Open Simulator
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setProfileMenuOpen(false); signOut() }}
+                      className="flex h-9 w-full items-center gap-2 px-2.5 text-left text-[12.5px] text-bad transition-colors hover:bg-bad-bg"
+                    >
+                      <LogOut size={13} aria-hidden /> Sign out
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onNavigate('signin')}
+                className="hidden h-8 items-center border border-line bg-surface-1 px-3 text-[12.5px] font-medium text-soft transition-colors hover:border-rail hover:text-ink sm:inline-flex"
+              >
+                Sign in
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onStart()}
@@ -322,6 +379,34 @@ export default function LandingPage({ templates, bots, sim, light, onToggleTheme
               >
                 Calendar <ArrowRight size={14} aria-hidden />
               </button>
+              {user ? (
+                <div className="mt-2 flex items-center justify-between gap-3 border-t border-line pt-3">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <UserAvatar user={user} size={28} />
+                    <span className="min-w-0">
+                      <span className="block truncate text-[13px] font-medium text-ink">{user.name}</span>
+                      <span className="block truncate text-[12px] text-faint">
+                        {user.email || (user.provider === 'guest' ? 'Guest session' : 'Local preview')}
+                      </span>
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => { setMobileMenuOpen(false); signOut() }}
+                    className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-line px-2.5 text-[12px] text-bad hover:bg-bad-bg"
+                  >
+                    <LogOut size={13} aria-hidden /> Sign out
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => { setMobileMenuOpen(false); onNavigate('signin') }}
+                  className="mt-2 flex h-10 w-full items-center justify-center border border-rail bg-surface-1 text-[13px] font-medium text-ink"
+                >
+                  Sign in
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => { setMobileMenuOpen(false); onStart() }}

@@ -37,8 +37,8 @@ function setLink(next: Link) {
   if (next !== link) { link = next; listeners.forEach(f => f()) }
 }
 
-/** Ties a browser's saved plans together. The server hashes it before storing it. */
-const sessionId = (() => {
+/** Ties a browser's saved plans together. Scoped by signed-in user.sub when present; server hashes it. */
+const anonSessionId = (() => {
   const fresh = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
   try {
     const old = localStorage.getItem('drift-session')
@@ -46,6 +46,19 @@ const sessionId = (() => {
     return old ?? fresh
   } catch { return fresh }
 })()
+
+export function getSessionId(): string {
+  try {
+    const raw = localStorage.getItem('drift-auth-user')
+    if (raw) {
+      const user = JSON.parse(raw) as { sub?: string; provider?: string } | null
+      if (user && typeof user.sub === 'string' && user.sub.trim() && user.provider !== 'guest') {
+        return `user:${user.sub.trim()}`.slice(0, 200)
+      }
+    }
+  } catch { /* fallback to anonymous session */ }
+  return anonSessionId
+}
 
 /** Rejects only when `signal` aborts. Any server trouble falls back to the local engine. */
 async function ask<T>(
@@ -95,7 +108,7 @@ async function ask<T>(
 }
 
 const label = (plan: 'A' | 'B') => (plan === 'A' ? 'Plan A - Current' : 'Plan B - What if')
-const plan = (key: 'A' | 'B', business_type: BusinessType, inputs: Inputs) => ({ session_id: sessionId, business_type, plan_label: label(key), inputs })
+const plan = (key: 'A' | 'B', business_type: BusinessType, inputs: Inputs) => ({ session_id: getSessionId(), business_type, plan_label: label(key), inputs })
 
 export const getTemplates = () => ask<Template[]>('/api/templates', null, () => engine.TEMPLATES)
 export const getBots = () => ask<Bot[]>('/api/bots', null, () => bots.BOTS)
@@ -110,12 +123,12 @@ export const compare = (type: BusinessType, plans: Plans, signal?: AbortSignal) 
   ask<Comparison>('/api/compare', { plan_a: plan('A', type, plans.A), plan_b: plan('B', type, plans.B) }, () => engine.compare(plans.A, plans.B), { signal })
 
 export const chat = (bot_id: BotId | 'auto', message: string, business_name: string, business_type: BusinessType, current_inputs: Inputs, current_metrics: Metrics) =>
-  ask<ChatReply>('/api/bots/chat', { session_id: sessionId, bot_id, message, business_name, business_type, current_inputs, current_metrics },
+  ask<ChatReply>('/api/bots/chat', { session_id: getSessionId(), bot_id, message, business_name, business_type, current_inputs, current_metrics },
     () => bots.chat(bot_id, message, current_inputs), { timeout: 60_000 })
 
 export const brief = (business_name: string, business_type: BusinessType, a: [Inputs, Metrics], b?: [Inputs, Metrics]) =>
   ask<Memo>('/api/decision-brief', {
-    session_id: sessionId, business_name, business_type, plan_a_inputs: a[0], plan_a_metrics: a[1], plan_b_inputs: b?.[0] ?? null, plan_b_metrics: b?.[1] ?? null,
+    session_id: getSessionId(), business_name, business_type, plan_a_inputs: a[0], plan_a_metrics: a[1], plan_b_inputs: b?.[0] ?? null, plan_b_metrics: b?.[1] ?? null,
   }, () => bots.council(a[0], b?.[0]), { timeout: 120_000 })
 
 // ───────── Calendar API (optimistic localStorage cache synced with FastAPI /api/calendar) ─────────
@@ -137,13 +150,13 @@ export function writeLocalCalendar(events: CalendarEvent[]): void {
 }
 
 export const listCalendarEvents = () =>
-  ask<CalendarEvent[]>(`/api/calendar?session_id=${encodeURIComponent(sessionId)}`, null, readLocalCalendar, { method: 'GET' })
+  ask<CalendarEvent[]>(`/api/calendar?session_id=${encodeURIComponent(getSessionId())}`, null, readLocalCalendar, { method: 'GET' })
 
 export const createCalendarEvent = (input: CalendarEventInput, localEvent: CalendarEvent) =>
-  ask<CalendarEvent>('/api/calendar', { session_id: sessionId, ...input }, () => localEvent, { method: 'POST' })
+  ask<CalendarEvent>('/api/calendar', { session_id: getSessionId(), ...input }, () => localEvent, { method: 'POST' })
 
 export const updateCalendarEvent = (id: string, input: CalendarEventInput, localEvent: CalendarEvent) =>
-  ask<CalendarEvent>(`/api/calendar/${encodeURIComponent(id)}`, { session_id: sessionId, ...input }, () => localEvent, { method: 'PATCH' })
+  ask<CalendarEvent>(`/api/calendar/${encodeURIComponent(id)}`, { session_id: getSessionId(), ...input }, () => localEvent, { method: 'PATCH' })
 
 export const deleteCalendarEvent = (id: string) =>
   ask<{ ok: boolean }>(`/api/calendar/${encodeURIComponent(id)}`, null, () => ({ ok: true }), { method: 'DELETE' })

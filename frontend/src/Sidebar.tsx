@@ -1,5 +1,6 @@
-import { CalendarDays, ChartSpline, HelpCircle, Home, Moon, Search, SquarePen, Sun, X } from 'lucide-react'
+import { CalendarDays, ChartSpline, HelpCircle, Home, LogIn, LogOut, Moon, Search, SquarePen, Sun, X } from 'lucide-react'
 import { useState } from 'react'
+import { useAuth, UserAvatar } from './auth.tsx'
 import DriftLogo from './DriftLogo.tsx'
 import { titleOf, type Note } from './notes.ts'
 import type { AppView } from './types.ts'
@@ -27,6 +28,7 @@ interface Props {
 }
 
 export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, light, onTheme, shown, onHide, calendarCount }: Props) {
+  const { user, signOut } = useAuth()
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const found = notes.filter(n => !q || `${n.title}\n${n.body}`.toLowerCase().includes(q)).sort((a, b) => b.created - a.created)
@@ -77,7 +79,39 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
             </div>
           ))}
         </nav>
-        <p className="border-t border-line px-2 pt-2.5 text-[12px] leading-relaxed text-faint">Saved locally in this browser. Syncs when API is configured.</p>
+        <div className="mt-1 border-t border-line pt-2.5">
+          {user ? (
+            <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <UserAvatar user={user} size={26} />
+                <div className="min-w-0">
+                  <p className="truncate text-[12.5px] font-medium text-ink">{user.name}</p>
+                  <p className="truncate text-[11.5px] text-faint">
+                    {user.email || (user.provider === 'guest' ? 'Guest session' : 'Local preview')}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={signOut}
+                title="Sign out"
+                aria-label="Sign out"
+                className="grid size-8 shrink-0 place-items-center rounded-lg text-soft transition-colors hover:bg-bad-bg hover:text-bad"
+              >
+                <LogOut size={14} aria-hidden />
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onNavigate('signin')}
+              className={row(false)}
+            >
+              <LogIn size={15} aria-hidden /> Sign in
+            </button>
+          )}
+          <p className="mt-1.5 px-2 text-[11.5px] leading-relaxed text-faint">Saved locally in this browser. Syncs when API is configured.</p>
+        </div>
       </aside>
     </>
   )
