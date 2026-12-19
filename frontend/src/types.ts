@@ -92,4 +92,4 @@ export interface CalendarEvent {
 }
 export type CalendarEventInput = Omit<CalendarEvent, 'id'>
 
-export type AppView = 'landing' | 'simulator' | 'calendar' | 'how-it-works' | 'signin'
+export type AppView = 'landing' | 'simulator' | 'calendar' | 'how-it-works' | 'signin' | 'intelligence'

@@ -31,3 +31,7 @@ To use the server, start [the backend](../backend/README.md) on port 8010, copy 
 Notes are saved only in the owner's browser and are never sent to the server. Dictation uses the browser's own speech feature, which may send audio to the browser's maker.
 
 `fallbackEngine.ts` and `fallbackBots.ts` copy `backend/engine.py` and the rules in `backend/bots.py`. Change both sides together, then run `pytest` in `backend/`, which checks that they still match.
+
+## Drift Intelligence (development preview)
+
+Local, on-device AI for the website builder and specialists (WebLLM in the browser; no paid APIs). Off by default and not included in builds unless `VITE_DRIFT_INTELLIGENCE_ENABLED=true`. Start everything locally with `bash scripts/drift-intelligence-local.sh` from the project root. Tests: `npm run test:intelligence`. Details, evidence and limits: [`docs/intelligence/REPORT.md`](../docs/intelligence/REPORT.md); the original brief is [`DRIFT_INTELLIGENCE.md`](../DRIFT_INTELLIGENCE.md).

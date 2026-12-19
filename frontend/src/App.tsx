@@ -32,13 +32,18 @@ import type {
   Template,
 } from './types.ts'
 import { Pill, gapTone, gapUnclear, usd } from './ui.tsx'
+import { readClientFlags } from './intelligence/router.ts'
 
 // Lazy-loaded routes & modals for lean initial landing bundle
+const INTELLIGENCE_ENABLED = readClientFlags(import.meta.env as Record<string, unknown>).enabled
 const CalendarView = lazy(() => import('./CalendarView.tsx'))
 const HowItWorksPage = lazy(() => import('./HowItWorksPage.tsx'))
 const DecisionBriefModal = lazy(() => import('./DecisionBriefModal.tsx'))
 const NotePage = lazy(() => import('./NotePage.tsx'))
 const SignInPage = lazy(() => import('./SignInPage.tsx'))
+// Drift Intelligence: development preview, off unless VITE_DRIFT_INTELLIGENCE_ENABLED=true.
+// The literal env check lets Vite drop the whole feature (and WebLLM) from builds where it is off.
+const IntelligenceStudio = import.meta.env.VITE_DRIFT_INTELLIGENCE_ENABLED === 'true' ? lazy(() => import('./intelligence/IntelligenceStudio.tsx')) : null
 
 const SHORT_NAME: Partial<Record<BusinessType, string>> = { cafe: 'Café', retail_shop: 'Retail Shop', salon_service: 'Salon / Service', fitness_studio: 'Fitness Studio' }
 const EXAMPLE_NAMES: Partial<Record<BusinessType, string>> = { cafe: 'My Café', retail_shop: 'My Shop', salon_service: 'My Salon', fitness_studio: 'My Studio' }
@@ -389,6 +394,15 @@ export default function App() {
       <ErrorBoundary fallbackTitle="Could not load How It Works">
         <Suspense fallback={<ViewSkeleton label="Loading methodology page…" />}>
           <HowItWorksPage onBack={() => setView('landing')} onNavigate={setView} />
+        </Suspense>
+      </ErrorBoundary>
+    )
+  }
+  if (view === 'intelligence' && INTELLIGENCE_ENABLED && IntelligenceStudio) {
+    return (
+      <ErrorBoundary fallbackTitle="Could not load Drift Intelligence">
+        <Suspense fallback={<ViewSkeleton label="Loading Drift Intelligence…" />}>
+          <IntelligenceStudio onBack={() => setView('simulator')} />
         </Suspense>
       </ErrorBoundary>
     )

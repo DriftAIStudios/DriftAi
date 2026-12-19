@@ -1,0 +1,118 @@
+/**
+ * Drift Intelligence contracts. Everything the rest of the feature agrees on lives here:
+ * provenance labels, failure codes, run requests/events, provider interface and hard limits.
+ *
+ * Provenance is stamped by the transport adapter from the real transport, never from model text.
+ */
+
+/** Where an answer came from. The UI must show this label on every reply. */
+export type Origin = 'local_ai' | 'free_cloud_ai' | 'deterministic' | 'fixture'
+
+export type Task = 'site' | 'advisor' | 'general'
+
+export type FailureCode =
+  | 'unsupported_device'
+  | 'download_failed'
+  | 'storage_full'
+  | 'gpu_lost'
+  | 'capacity'
+  | 'quota'
+  | 'canceled'
+  | 'deadline'
+  | 'invalid_output'
+  | 'blocked'
+  | 'offline'
+  | 'not_configured'
+
+export type ChatRole = 'system' | 'user' | 'assistant'
+export interface ChatMessage { role: ChatRole; content: string }
+
+export interface RunRequest {
+  runId: string
+  task: Task
+  modelId: string
+  messages: ReadonlyArray<ChatMessage>
+  maxOutputTokens: number
+  deadlineMs: number
+  /** Ask the engine for JSON mode. Output is still validated independently. */
+  jsonMode?: boolean
+  temperature?: number
+  seed?: number
+}
+
+export type RunEvent =
+  | { kind: 'progress'; stage: string; fraction?: number }
+  | { kind: 'delta'; text: string }
+  | { kind: 'complete'; text: string; finishReason: string; modelId: string; origin: Origin }
+  | { kind: 'error'; code: FailureCode; retryable: boolean; detail?: string }
+
+export interface PrepareOptions {
+  onProgress?: (stage: string, fraction?: number) => void
+  /** Separate, user-visible download/initialisation timeout. */
+  downloadTimeoutMs?: number
+}
+
+export interface IntelligenceProvider {
+  readonly origin: Origin
+  prepare(modelId: string, signal: AbortSignal, options?: PrepareOptions): Promise<void>
+  generate(request: RunRequest, signal: AbortSignal): AsyncIterable<RunEvent>
+  dispose(): Promise<void>
+}
+
+export class IntelligenceError extends Error {
+  readonly code: FailureCode
+  readonly retryable: boolean
+  constructor(code: FailureCode, message: string, retryable = false) {
+    super(message)
+    this.name = 'IntelligenceError'
+    this.code = code
+    this.retryable = retryable
+  }
+}
+
+/** Hard limits from the handoff (section 8). Changing these changes the security envelope. */
+export const LIMITS = {
+  maxSections: 10,
+  minSections: 1,
+  maxItems: 6,
+  maxFaqItems: 6,
+  maxHeading: 120,
+  maxBody: 800,
+  maxItemTitle: 120,
+  maxItemBody: 800,
+  maxEdits: 12,
+  maxAssumptions: 6,
+  maxAssumptionLength: 240,
+  maxReply: 1_500,
+  maxQuestion: 400,
+  maxName: 80,
+  maxPurpose: 200,
+  maxTitle: 120,
+  maxDescription: 300,
+  maxLinkLabel: 40,
+  maxAggregateText: 24_000,
+  maxRawOutputBytes: 64 * 1024,
+  maxRenderedHtmlBytes: 512 * 1024,
+  maxJsonDepth: 8,
+  maxIdLength: 32,
+  maxRevisions: 16,
+  maxMessages: 40,
+  maxUserMessage: 2_000,
+} as const
+
+/** Output-token budgets (handoff section 5 example defaults). */
+export const OUTPUT_BUDGET = { advisor: 384, siteCreate: 1_536, siteEdit: 768, general: 384 } as const
+
+export const DEADLINES = {
+  generationMs: 120_000,
+  /** Model download + init. Large first downloads on slow links can legitimately take a while. */
+  downloadMs: 30 * 60_000,
+  cancelGraceMs: 3_000,
+} as const
+
+export const ORIGIN_LABEL: Record<Origin, string> = {
+  local_ai: 'Local AI (on this device)',
+  free_cloud_ai: 'Free cloud AI',
+  deterministic: 'Calculator / app logic',
+  fixture: 'Test fixture',
+}
