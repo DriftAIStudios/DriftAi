@@ -1,0 +1,23 @@
+{
+  "kind": "edit",
+  "operations": [
+    {
+      "op": "insertSection",
+      "page": "home",
+      "after": "repairs",
+      "section": {
+        "id": "questions",
+        "kind": "faq",
+        "heading": "Getting ready",
+        "items": [
+          {
+            "id": "space",
+            "title": "What should I bring?",
+            "body": "Keep the bike and wheel lock key together."
+          }
+        ]
+      }
+    }
+  ],
+  "assumptions": []
+}

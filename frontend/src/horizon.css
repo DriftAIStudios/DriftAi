@@ -1,0 +1,398 @@
+/* Horizon • Orbit and Studio. Ink and surfaces are paired across themes. */
+:root:root:root{
+ --frame:1320px;--pad:clamp(20px,4.5vw,72px);--bg:#0c1325;--ink:#f6f8ff;--panel:#161f35;--raised:#222f4c;--line:#34415f;--rail:#647798;--soft:#c2cee7;--faint:#acbbd9;
+ --accent:#9dc1ff;--orchid:#ceadff;--cta:#3460d3;--cta-ink:white;--bad:#ffaaa6;--warn:#ffd395;
+ --glass:color-mix(in srgb,var(--panel) 82%,transparent);--space:#101d41;--light:#2c4480;--haze:#29395c;--nebula:#724580;--dots:#92affc24;--rim:#ffffff30;--shade:0 12px 28px #03081330,inset 0 1px #cddcff10;--lift:0 20px 64px #05091742,0 3px 8px #0711280f;--chart-a:var(--accent);--good:var(--accent);--sky:var(--accent);--peak:var(--accent);--plan-a:var(--accent);--plan-b:var(--orchid);--brand-accent:var(--accent);--good-bg:color-mix(in srgb,var(--accent) 13%,var(--panel));
+ --surface-1:var(--panel);--surface-2:var(--raised);--surface-3:var(--haze);--back:var(--bg);--dot-sheet:radial-gradient(var(--dots) .85px, transparent 1px) 0 0/18px 18px;
+}
+:root:root:root[data-theme=light]{
+ color-scheme:light;--bg:#f6f8fe;--ink:#111c36;--panel:white;--raised:#edf2ff;--line:#d5deee;--rail:#8799bb;--soft:#405170;--faint:#506281;
+ --accent:#234fbc;--orchid:#753db8;--bad:#ad2e43;--warn:#874608;
+ --space:#b5d6ff;--light:#88baff;--haze:#d7e5ff;--nebula:#f7c5df;--dots:#536aa920;--rim:#ffffffce;--shade:0 7px 19px #2539650a,inset 0 1px #fff9;--lift:0 22px 54px #22397714,0 4px 9px #10255408;
+}
+#root :is(button,a,input,summary):focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#root :is(button,a){-webkit-tap-highlight-color:transparent}
+#root .drift-home{background:var(--dot-sheet),var(--bg)}
+#root .home-main{max-width:none;width:100%;border:0;padding:0}
+#root .home-nav{background:color-mix(in srgb,var(--space) 82%,var(--panel) 14%);backdrop-filter:blur(24px);border:0;box-shadow:0 1px 0 #556a9d22}
+#root .home-nav .home-nav-inner,#root footer.home-footer{height:68px;padding-inline:var(--pad)}
+#root .home-logo{font-size:25px;letter-spacing:-.06em;gap:6px;font-weight:710}
+.home-logo svg{width:30px;height:30px}
+#root .home-nav-links{color:var(--ink);font-weight:500;gap:34px;font-size:14px}
+#root .home-nav-actions{gap:14px}
+#root .home-nav :is(.home-signin,.home-icon){color:var(--ink)}
+#root :is(.home-primary,.workspace-primary,.tour-play){background:linear-gradient(#3968db,#254dbb);color:white;border:1px solid #274cc0;border-radius:14px;box-shadow:inset 0 1px #ffffff38,0 3px 7px #1226691f;font-weight:570;padding:11px 17px;font-size:14px}
+#root .home-nav .home-primary{border:1px solid transparent;background:var(--ink);color:var(--bg);border-radius:24px;padding:10px 16px}
+#root .home-hero{position:relative;padding:0;overflow:visible;background:none}
+.launch,.desk{position:relative;isolation:isolate}
+.launch{padding-bottom:62px}
+.cosmos{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 50% 38%,color-mix(in srgb,var(--panel) 55%,transparent),transparent 62%),radial-gradient(ellipse at 5% 65%,var(--light),transparent 65%),linear-gradient(155deg,var(--space) 26%,var(--light) 65%,var(--nebula));color:#bbd5ff}
+:root[data-theme=light] .cosmos{color:#fff}
+.cosmos svg,.cosmos:after{position:absolute;inset:0;width:100%;height:100%}
+.cosmos:after{content:'';background:var(--dot-sheet),linear-gradient(transparent 67%,var(--bg) 100%)}
+.orbit-globe{position:absolute;top:80%;left:-18%;width:136%;height:86%;border-radius:50%;border:2px solid #fff9;box-shadow:0 -3px 12px #c2d8ffaa,0 -14px 52px #ffeedf55,inset 0 12px 42px #fff6;background:linear-gradient(var(--haze),var(--bg) 32%)}
+.moonlet{position:absolute;top:23%;right:11%;width:clamp(60px,7.7vw,120px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 31% 20%,#fff3d2 2%,#ffbd99 28%,#db8096 53%,#8864b1 72%,#3f52a9);box-shadow:inset 0 2px 4px #fff9,0 0 48px #ffc49c44;transform:rotate(-26deg)}
+.moonlet:after{content:'';position:absolute;inset:36% -41%;border:4px solid #fff7e6;border-top-color:#ffe0c7;border-radius:50%;clip-path:polygon(0 0,23% 0,23% 59%,77% 59%,77% 0,100% 0,100% 100%,0 100%)}
+.moonlet.tiny{top:49%;left:13%;width:clamp(24px,3vw,55px);background:radial-gradient(circle at 30% 24%,#fff6fd,#c8baff 28%,#7165cd 66%,#294490)}
+.tiny:after{display:none}
+#root .home-intro{margin:0;min-height:clamp(480px,59vh,610px);display:flex;align-items:center;justify-content:center;padding:30px var(--pad) 84px;text-align:center;position:relative}
+.welcome{position:relative;z-index:1}
+.scout{pointer-events:none;filter:drop-shadow(0 10px 14px #0c245f2d)}
+.welcome .scout{width:132px;margin:0 auto 6px}
+#root .home-intro h1{font-size:clamp(48px,5vw,79px);font-weight:630;letter-spacing:-.067em;line-height:1.04;margin:0;color:var(--ink);text-wrap:balance}
+#root .home-intro .home-lead{max-width:540px;width:100%;margin:18px auto 0;font-size:clamp(16px,1.38vw,20px);font-weight:420;line-height:1.5;text-wrap:balance;color:var(--ink)}
+#root .home-hero .home-intro .home-cta{margin:25px auto 0;justify-content:center;gap:12px}
+#root .home-intro .home-cta>*{border-radius:26px;min-height:50px;display:inline-flex;align-items:center;font-size:15px;padding:12px 21px;font-weight:600;box-shadow:0 4px 14px #1a36651c,inset 0 1px #fff2}
+#root .home-intro .home-cta a{background:var(--glass);border:1px solid var(--rim);backdrop-filter:blur(16px)}
+.welcome .overline{justify-content:center;color:var(--ink);font-size:13px;margin-top:16px}
+#root .home-replay{position:absolute;right:var(--pad);bottom:36px;border-radius:24px;min-height:38px;color:var(--ink);background:var(--glass);border:1px solid var(--rim);padding:9px 14px;font-size:12px}
+#root .home-intro .dv-flight-overlay{pointer-events:none}
+.launch-tools{position:relative;margin:auto;width:min(92%,730px);border-radius:27px;padding:14px 22px 18px;box-shadow:var(--lift);background:var(--glass);backdrop-filter:blur(20px);border:1px solid var(--rim)}
+.launch-tools h2{text-align:center;font-size:14px;color:var(--soft);font-weight:550;margin-bottom:9px}
+.worlds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.worlds button,.daybook button{display:flex;align-items:center;gap:12px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:17px;min-width:0;font-size:14px;font-weight:550;box-shadow:var(--shade)}
+.worlds button:hover,.daybook button:hover{border-color:var(--accent);transform:translateY(-2px)}
+.tone0{--hi:#ffbd67;--lo:#c34711}.tone1{--hi:#82c0ff;--lo:#264bd5}.tone2{--hi:#ff9aca;--lo:#b32b84}.tone3{--hi:#bd9eff;--lo:#5b36bf}
+.tile{flex:none;display:grid;place-items:center;width:42px;aspect-ratio:1;border-radius:13px;color:#fff;background:linear-gradient(140deg,var(--hi),var(--lo));box-shadow:inset 0 2px 3px #fffa,inset 0 -3px 4px #12114527,0 4px 9px #19235a1a}
+.tile svg{filter:drop-shadow(0 1px 1px #13203d55);width:23px}
+#root .home-hero .home-demo,#root .home-main :is(.home-section,.home-method,.readings,.questions){
+ width:min(calc(100% - 2 * var(--pad)),1160px);margin:0 auto;background:none;border:0;padding:clamp(42px,6vw,82px) 0;scroll-margin-top:65px}
+#root .home-hero .home-demo{background:var(--panel);border:1px solid var(--line);padding:clamp(20px,3vw,38px);border-radius:32px;box-shadow:var(--lift);scroll-margin-top:80px}
+#root .home-demo .home-demo-heading{padding:0 0 22px}
+#root .home-demo .home-demo-heading h2{font-size:32px;font-weight:620}
+#root :is(.business-trigger,.case-report,.business-gallery,.gallery-option){border-radius:18px}
+#root .lenses{border:0;gap:10px}
+#root .lenses button{padding:14px;border:1px solid var(--line);border-radius:15px;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:5px 8px}
+#root .lenses button[aria-pressed=true]{box-shadow:none;border-color:var(--accent);background:var(--raised)}
+#root .lenses strong{margin:0;font-size:15px;font-weight:600}
+.lenses span{grid-column:1/-1;font-size:13px}
+#root .lens-readout{border:none}
+#root .home-demo .demo-controls{border:0;border-radius:18px;background:var(--bg);padding:10px 12px;gap:14px}
+#root .home-demo .scene-list button{border-radius:12px;font-size:13px}
+#root .scene-list button[aria-pressed=true]{background:var(--panel);box-shadow:var(--shade)}
+#root .home-demo .demo-layout{padding-block:26px;gap:24px}
+#root .home-demo .home-demo-metrics>div{background:var(--raised);border-radius:17px;padding:14px}
+#root .home-demo .home-demo-metrics>div strong{font-weight:610}
+#root .home-demo-metrics{gap:8px}
+#root .home-range input::-webkit-slider-runnable-track{height:6px;background:var(--line)}
+#root .home-range input::-webkit-slider-thumb{margin-top:-6px}
+#root .instrument svg{margin:12px 0}
+#root .demo-insight{border-radius:18px}
+#root .home-main :is(.home-section,.home-method,.readings,.questions) h2{font-weight:610;line-height:1.14;letter-spacing:-.049em;text-wrap:balance}
+#root .home-main .home-section-heading p{margin-top:10px}
+#root .pair,#root .home-workflow-grid{gap:16px;border:0;margin:26px 0 16px}
+#root .pair article,#root .home-workflow-grid button{background:var(--panel);border:1px solid var(--line);border-radius:24px;box-shadow:var(--shade)}
+#root .meter i,#root .meter b{height:9px;border-radius:8px}
+#root .meter b{background:var(--accent)}
+#root .pair article+article .meter b{background:var(--orchid)}
+#root .home-main .home-advisors{padding:clamp(20px,3vw,42px);background:var(--panel);border:1px solid var(--line);border-radius:32px;box-shadow:var(--lift);scroll-margin-top:80px}
+#root .home-advisor-grid{margin:22px 0;gap:9px}
+#root .home-advisor-grid .home-advisor{border-radius:18px;padding:12px 2px;gap:6px;background:var(--bg)}
+#root .home-advisor-grid .home-advisor strong{font-size:13px;font-weight:540}
+#root .home-advisor-grid button:is(:hover,[aria-pressed=true]){border-color:var(--accent);background:var(--raised);box-shadow:var(--shade)}
+#root .spotlight{display:flex;gap:32px;padding:38px;justify-content:center;background:linear-gradient(135deg,var(--haze),var(--bg));border:0;border-radius:24px}
+#root .spotlight>div{max-width:600px}
+#root .spotlight h3{font-weight:620;font-size:24px;letter-spacing:-.04em}
+.advisor-task{display:block;color:var(--soft);font-size:14px;margin-top:2px}
+#root .spotlight p{font-size:17px;line-height:1.5;color:var(--ink);margin:18px 0}
+#root .home-workflow-grid button:hover{border-color:var(--accent)}
+#root .home-main :is(.home-method,.questions){border-top:1px solid var(--line)}
+#root .questions summary{font-size:17px}
+#root .questions p{font-size:16px}
+#root .home-method p{font-size:16px;line-height:1.6}
+#root .tour-login section{border-radius:26px;box-shadow:var(--lift)}
+#root .tour-login{background:var(--dot-sheet),linear-gradient(var(--space),var(--bg))}
+#root .setup{max-width:900px}
+#root .setup form{padding:clamp(16px,3vw,32px);background:var(--panel);border:1px solid var(--line);border-radius:25px;box-shadow:var(--shade)}
+#root .setup input{border-radius:12px;background:var(--bg)}
+#root .setup label{font-size:14px}
+#root .setup h1{font-weight:600}
+@media(prefers-reduced-motion:no-preference){
+ #root :is(.worlds button,.daybook button,.home-advisor,.workspace-bot,.home-workflow-grid button){transition:transform .18s ease-out,border-color .18s,background-color .18s}
+ #root .spotlight,.launch-case .case-number{animation:arrive .28s ease-out}
+ @keyframes arrive{from{opacity:.35;transform:translateY(6px)}to{opacity:1;transform:none}}
+ .welcome .scout{animation:liftOff .75s cubic-bezier(.16,.88,.32,1)}
+ @keyframes liftOff{from{transform:translateY(18px) rotate(-17deg);opacity:0}to{transform:none;opacity:1}}
+}
+/* The workspace borrows the flight map, leaving the numbers on flat surfaces. */
+#root .drift-workspace{
+ --cta:inherit;--cta-ink:inherit;--good:inherit;--bad:inherit;--warn:inherit;--peak:inherit;--orchid:inherit;--chart-a:inherit;--brand-accent:inherit;--plan-a:inherit;--plan-b:inherit;--surface-1:inherit;--surface-2:inherit;--surface-3:inherit;--workspace-card:var(--panel);
+ background:var(--dot-sheet),var(--bg)
+}
+#root .drift-workspace .workspace-scroll{background:transparent}
+#root .drift-workspace .workspace-content{max-width:1440px;gap:16px}
+#root .drift-workspace .workspace-title{font-weight:630;letter-spacing:-.045em}
+#root .workspace-heading>span{background:var(--panel);color:var(--soft);border-color:var(--line);padding:7px 12px}
+#root .drift-workspace aside{background:var(--panel);padding:14px}
+#root .drift-workspace aside>div{background:transparent}
+#root .drift-workspace aside .side-links{gap:4px;grid-template-columns:1fr;margin:15px 0}
+#root .drift-workspace aside .side-links button{font-size:14px;font-weight:520;gap:10px;min-height:42px;border-radius:12px;padding:7px 12px}
+#root .drift-workspace aside .side-links button[aria-current]{background:var(--raised);color:var(--accent)}
+#root .drift-workspace aside .side-links svg{width:18px;height:18px}
+#root [data-chat=true] aside .side-links{grid-template-columns:1fr 1fr;gap:3px;margin-block:6px}
+#root [data-chat=true] aside .side-links button{font-size:12px;padding:5px;gap:5px;min-height:36px}
+#root .drift-workspace :is(.workspace-card,.workspace-kpi,.workspace-chat-empty,.drift-composer,.workspace-reply){border-radius:21px;background:var(--panel);box-shadow:var(--shade);border:1px solid var(--line)}
+#root .drift-workspace :is(.workspace-secondary,.workspace-segment,.workspace-icon,aside button,.workspace-chat button){border-radius:11px}
+#root .workspace-segment button[aria-pressed=true]{color:var(--accent)}
+.desk{padding:24px 18px 18px;border-radius:28px;border:1px solid var(--line);box-shadow:var(--shade)}
+.desk .cosmos{border-radius:inherit}
+.desk .moonlet{width:57px;right:7%;top:13%}
+.desk .tiny{width:27px;left:9%;top:36%}
+.desk .orbit-globe{top:64%}
+.ask-hub{max-width:630px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+.ask-heading{display:flex;justify-content:center;align-items:center;gap:12px}
+.ask-heading .scout{width:100px;margin:-11px 0 -15px}
+.ask-heading h2{font-size:clamp(22px,2.1vw,32px);letter-spacing:-.045em;line-height:1.1;font-weight:620}
+.ask-heading p{font-size:14px;margin-top:6px}
+.ask-hub form,.ask-options,.ask-options button,.crew-tools{display:flex;align-items:center;gap:10px}
+.ask-hub form{background:var(--panel);border:1px solid var(--rim);padding:8px 9px 8px 19px;border-radius:20px;box-shadow:var(--lift)}
+#root .ask-hub form:focus-within{outline:3px solid var(--accent)}
+#root .ask-hub input{font-size:16px;min-width:0;flex:1;outline:none}
+.ask-hub input::placeholder{color:var(--faint)}
+.ask-hub form button{width:44px;height:44px;display:grid;place-items:center;background:var(--cta);color:white;border-radius:14px}
+.ask-options{justify-content:center}
+.ask-options button{font-weight:510;background:var(--glass);padding:8px 14px;min-height:42px;border:1px solid var(--rim);border-radius:25px;font-size:13px}
+.ask-options button:hover{background:var(--panel)}
+.ask-options svg{width:18px;color:var(--accent)}
+.ask-options button+button svg{color:var(--orchid)}
+.team-launch{margin:16px auto 0;max-width:950px}
+#root .team-launch .workspace-more-advisors{display:none}
+#root .team-launch .workspace-mobile-team{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));padding:4px;overflow:visible;gap:8px}
+#root .team-launch .workspace-mobile-team .workspace-bot{min-width:0;gap:4px;min-height:92px;background:var(--glass);backdrop-filter:blur(12px);border:1px solid var(--rim);border-radius:18px;box-shadow:var(--shade);padding:8px 0;color:var(--ink)}
+#root .team-launch .workspace-mobile-team .workspace-bot:hover{background:var(--panel);border-color:var(--accent);transform:translateY(-2px)}
+#root .team-launch .workspace-mobile-team .workspace-bot .truncate{font-size:clamp(11px,.87vw,14px)}
+#root .team-launch .workspace-mobile-team .drift-photo{max-width:100%;max-height:65px}
+#root .team-launch h2{font-size:16px;letter-spacing:-.02em}
+.crew-tools{flex-wrap:wrap;justify-content:flex-end;margin:0}
+.daybook{display:grid;grid-template-columns:auto 1fr 1fr;align-items:center;gap:16px}
+.daybook button{width:100%;text-align:left;min-height:76px;padding:12px 16px;gap:14px}
+.daybook button span{display:grid;min-width:0;gap:3px}
+.daybook small{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.daybook strong{font-weight:580}
+.daybook button>svg{margin-left:auto;color:var(--soft);width:17px;flex:none}
+.daybook h2,.model-heading h2{font-size:21px;letter-spacing:-.04em;font-weight:610}
+.daybook time,.daybook small,.model-heading span{color:var(--soft);font-size:13px;font-weight:430}
+.model-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px;margin-top:10px}
+#root .save-state{display:flex;align-items:center;justify-content:flex-start;gap:4px 12px;border-radius:13px;padding:5px 13px;min-height:42px;border:1px solid var(--line);background:var(--panel);font-size:13px}
+#root .save-state button{margin-left:auto;font-weight:600;min-height:40px}
+#root .workspace-chat .workspace-mascot-greeting{display:flex;justify-content:center;margin:auto}
+#root .drift-workspace .workspace-chat-empty{background:radial-gradient(ellipse at top,var(--haze),var(--panel));text-align:center}
+#root .drift-workspace .workspace-chat .workspace-owner-message{border-radius:19px 19px 4px 19px;background:var(--raised);border:1px solid var(--line)}
+#root .workspace-chat .workspace-reply{padding:18px 22px;font-size:15px}
+#root .workspace-chat .workspace-reply summary{margin-top:5px}
+#root .workspace-chat .workspace-reply .text-bot{font-size:15px;font-weight:600}
+#root .drift-workspace .workspace-chat .workspace-reply>p{line-height:1.58}
+#root .workspace-chat .workspace-chat-log:focus-visible{outline-offset:-3px;border-radius:18px}
+#root .drift-composer{min-height:60px}
+#root .workspace-team-grid .workspace-bot-tile{background:var(--raised);border-color:var(--line)}
+#root .workspace-team-grid .workspace-bot[aria-pressed=true],#root .workspace-mobile-team .workspace-bot[aria-pressed=true]{border-color:var(--accent);background:var(--raised);box-shadow:inset 0 0 0 1px var(--accent)}
+#root .drift-workspace .workspace-review{border-radius:25px}
+#root .spotlight>.drift-avatar{max-width:none;max-height:none}
+/* Studio puts a live comparison beside the narrative. */
+#root .drift-home[data-layout=studio] .home-intro{gap:clamp(36px,8vw,120px);text-align:left;max-width:1360px;margin:auto}
+#root [data-layout=studio] .welcome{max-width:490px}
+#root [data-layout=studio] .welcome h1{font-size:clamp(48px,4.9vw,74px)}
+#root [data-layout=studio] .welcome .scout{width:105px;margin-left:0}
+#root [data-layout=studio] .welcome :is(.overline,.home-cta){justify-content:flex-start}
+#root [data-layout=studio] .moonlet{display:none}
+.launch-case{width:min(42%,415px);padding:28px;background:var(--glass);border:1px solid var(--rim);backdrop-filter:blur(24px);border-radius:28px;box-shadow:var(--lift);text-align:left;z-index:1}
+.launch-case>div{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.launch-case>div:first-child{padding-bottom:16px;border-bottom:1px solid var(--line);font-size:13px}
+.launch-case .case-number{display:grid;gap:2px;padding:26px 0}
+.case-number b{font-size:54px;letter-spacing:-.07em;line-height:1.15;font-weight:570}
+.case-choices button{flex:1;padding:12px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.case-choices button[aria-pressed=true]{background:var(--cta);color:white}
+.launch-case p{margin:16px 0;color:var(--soft);font-size:13px}
+.launch-case>button{display:flex;align-items:center;color:var(--accent);gap:8px;min-height:44px;font-weight:560}
+@media(max-width:1090px){
+ .desk .moonlet{display:none}
+ .daybook{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .daybook>div{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+ #root .team-launch .workspace-mobile-team{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #root .team-launch .workspace-mobile-team .workspace-bot{min-height:74px}
+ .moonlet{right:8%;width:60px;top:17%}.moonlet.tiny{left:9%;width:32px;top:33%}
+}
+@media(max-width:800px){
+ #root .drift-home[data-layout=studio] .home-intro{flex-direction:column;gap:24px;text-align:center}
+ #root [data-layout=studio] .welcome .scout{margin:auto}
+ #root [data-layout=studio] .welcome :is(.overline,.home-cta){justify-content:center}
+ .launch-case{width:min(100%,460px);padding:20px}
+}
+@media(max-width:720px){
+ :root:root:root{--pad:13px}
+ #root .home-nav .home-nav-inner{height:60px;gap:6px}
+ #root .home-nav-actions{gap:4px}
+ #root .home-nav-actions .home-primary{padding:8px 12px;font-size:13px}
+ #root .home-nav-inner .home-logo{font-size:22px}
+ #root .home-intro{padding:24px 14px 76px;min-height:0}
+ .launch{padding-bottom:26px}
+ .moonlet{width:42px;top:9%;right:11%}
+ .moonlet:after{border-width:2px}
+ .moonlet.tiny{width:22px;top:16%;left:14%}
+ .welcome .scout{width:114px}
+ #root .home-intro h1,#root [data-layout=studio] .welcome h1{font-size:clamp(30px,9.3vw,49px);letter-spacing:-.058em}
+ #root .home-intro .home-lead{font-size:15px;margin-top:14px;max-width:345px;width:93%}
+ #root .home-hero .home-intro .home-cta{gap:7px;margin-top:20px}
+ #root .home-intro .home-cta>*{font-size:13px;padding:10px 14px;min-height:46px}
+ .welcome .overline{font-size:12px;margin-top:12px}
+ #root .home-replay{bottom:16px;right:14px;min-height:44px;font-size:11px}
+ .launch-tools{border-radius:22px;padding:12px;width:calc(100% - 26px)}
+ .worlds{gap:6px}
+ .worlds button{padding:10px 0;flex-direction:column;gap:6px;font-size:12px;border-radius:13px}
+ .tile{width:35px;border-radius:11px}
+ .tile svg{width:19px}
+ #root .home-hero .home-demo,#root .home-main .home-advisors{border-radius:22px;padding:16px 12px}
+ #root .home-demo .home-demo-heading{padding:0 0 14px}
+ #root .home-demo .home-demo-heading h2{font-size:23px}
+ #root .lenses{gap:6px}
+ #root .lenses button{padding:9px;min-height:44px}
+ #root .lenses button svg{display:block}
+ #root .lenses button span{display:none}
+ #root .lenses strong{font-size:13px}
+ #root .home-demo .demo-layout{padding-block:16px;gap:13px}
+ #root .home-demo .demo-controls{padding:8px;gap:9px}
+ #root .home-demo .home-demo-metrics>div{padding:11px 8px;border-radius:13px}
+ #root .home-demo .home-demo-metrics small{font-size:11px}
+ #root .home-demo .home-demo-metrics span{font-size:12px}
+ #root .home-demo .home-demo-metrics>div strong{font-size:21px}
+ #root .home-demo .scene-list button{padding:6px 1px;font-size:12px}
+ #root .home-main .home-advisor-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+ #root .home-advisor-grid .home-advisor{padding:8px 0;gap:4px;border-radius:12px}
+ #root .home-advisor-grid .home-advisor strong{font-size:clamp(10px,2.8vw,12px)}
+ #root .home-advisor-grid .drift-avatar{max-width:53px;max-height:53px}
+ #root .spotlight{padding:17px;gap:12px;flex-direction:column;text-align:center}
+ #root .spotlight>.drift-avatar{width:94px!important;height:94px!important}
+ #root .spotlight h3{font-size:21px}
+ #root .spotlight p{font-size:15px;text-align:left}
+ #root .home-main .home-section-heading h2{font-size:26px}
+ #root .home-main .questions summary{font-size:15px}
+ #root .home-footer{height:auto}
+ .desk{padding:15px 9px 10px;border-radius:21px}
+ .ask-heading .scout{width:72px;margin:-4px 0 -7px}
+ .ask-heading{gap:6px}
+ .ask-heading h2{font-size:19px}
+ .ask-heading p{font-size:13px;line-height:1.35}
+ .ask-hub form{padding:5px 6px 5px 12px;border-radius:15px}
+ .ask-options{gap:5px}
+ .ask-options button{font-size:12px;padding:6px 9px;gap:5px;min-height:44px}
+ .ask-options svg{width:16px}
+ .team-launch{margin-top:6px}
+ #root .team-launch .workspace-mobile-team{gap:5px;padding:1px}
+ #root .team-launch .workspace-mobile-team .workspace-bot{border-radius:12px;padding:5px 0;min-height:68px}
+ #root .team-launch .workspace-mobile-team .workspace-bot .truncate{font-size:clamp(10px,2.65vw,12px)}
+ #root .team-launch .workspace-mobile-team .drift-photo{max-width:46px;max-height:46px}
+ #root .team-launch button{min-height:44px}
+ .crew-tools{gap:6px;justify-content:space-between}
+ #root .crew-tools :is(.appearance-trigger,.fd-launch){padding:7px;font-size:12px;min-height:44px;gap:5px}
+ .daybook{grid-template-columns:minmax(0,1fr)}
+ .daybook h2,.model-heading h2{font-size:18px}
+ .daybook button{padding:10px;min-height:64px}
+ .daybook time,.daybook small,.model-heading span{font-size:12px}
+ #root .save-state{gap:2px 6px;font-size:12px;padding:3px 9px}
+ #root .save-state button{min-height:44px}
+ #root .drift-workspace .workspace-topbar .workspace-primary{padding:9px 13px}
+ #root .workspace-heading>span{padding:5px 8px}
+ #root .workspace-chat .workspace-reply{padding:12px;font-size:14px}
+ #root .workspace-chat .workspace-reply .text-bot{font-size:13px}
+ #root .workspace-chat .workspace-chat-empty .drift-avatar{max-width:62px;max-height:62px}
+}
+@media(max-width:365px){
+ #root .home-intro .home-cta>*{font-size:12px;padding-inline:10px}
+ #root .home-nav .home-nav-inner{padding-inline:8px}
+ .ask-options svg,#root .crew-tools .fd-launch>svg{display:none}
+ #root .crew-tools .fd-launch>span{padding:3px 4px}
+ #root .crew-tools button{flex:auto}
+}
+@media(prefers-reduced-transparency:reduce){.launch-tools,.ask-options button,.launch-case,#root .team-launch .workspace-mobile-team .workspace-bot{background:var(--panel);backdrop-filter:none}}
+/* Keep the hero art edge to edge. Sections and controls share a reading measure. */
+#root .home-main .home-hero{max-width:none}
+#root .home-nav-inner,#root .home-footer{max-width:calc(1160px + var(--pad)*2)}
+@media(max-width:900px){
+ #root .home-main .home-advisor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:visible}
+ #root .home-main .home-advisor{min-width:0}
+}
+@media(max-width:700px){
+ #root .home-demo-heading p{font-size:12px}
+ #root .home-demo-heading{align-items:center;gap:4px}
+}
+#root .chat-tools{display:none}
+@media(max-width:760px){
+ #root [data-chat=true] .workspace-heading>span,#root [data-chat=true] .workspace-heading p,#root [data-chat=true] .toolbar-more,#root [data-chat=true] .workspace-toolbar[data-expanded=false]{display:none}
+ #root [data-chat=true] .chat-tools{margin-left:auto;display:grid;flex:none;width:44px;height:44px}
+ #root [data-chat=true] .workspace-mobile-frame .workspace-topbar{padding:7px 10px 3px}
+ #root [data-chat=true] .workspace-heading .workspace-icon{width:44px;height:44px;flex:none}
+ #root .workspace-mobile-advisors{padding:4px 10px 7px;background:transparent}
+ #root .workspace-mobile-advisors>section{display:flex;flex-direction:row-reverse;gap:6px;align-items:center}
+ #root .workspace-mobile-advisors>section>div:first-child{padding:0}
+ #root .workspace-mobile-advisors>section>div:first-child>div{flex-direction:column;gap:3px}
+ #root .workspace-mobile-advisors h2{display:none}
+ #root .workspace-mobile-advisors>section>div:first-child button{height:32px;width:44px;min-height:32px;line-height:1;display:grid;place-items:center;font-size:0;gap:0;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+ #root .workspace-mobile-advisors>section>div:first-child button[aria-pressed=true]{border-color:var(--accent)}
+ #root .workspace-mobile-advisors>section>div:first-child svg{width:18px;height:18px}
+ #root .workspace-mobile-advisors .workspace-mobile-team{min-width:0;flex:1;padding:3px}
+ #root .workspace-mobile-advisors .workspace-mobile-team .workspace-bot{flex:0 0 69px;min-height:63px;gap:1px}
+ #root .workspace-mobile-advisors .workspace-mobile-team .drift-avatar{width:39px!important;height:39px!important}
+ #root .workspace-mobile-advisors .workspace-mobile-team .workspace-bot:focus-visible{outline-offset:-3px}
+ #root .workspace-reply .text-bot{gap:3px 8px}
+ #root .workspace-reply .text-bot span.ml-auto{width:100%;margin-left:44px}
+ #root .workspace-chat-log .workspace-reply p{line-height:1.5}
+ #root .workspace-chat-starters p{color:var(--soft)}
+}
+html:has(.drift-home),body:has(.drift-home){overflow-x:clip}
+#root .drift-home{--glass:color-mix(in srgb,var(--panel) 80%,transparent);--haze:inherit;--sky:var(--accent)}
+#root .drift-home .home-main{max-width:none;width:100%}
+#root .drift-home :is(.home-nav-inner,.home-footer){width:100%;max-width:calc(1160px + var(--pad)*2)}
+#root .home-main .launch .home-replay{bottom:19px;min-height:44px}
+#root .drift-workspace .drift-composer{height:auto;padding-block:7px}
+#root .drift-composer textarea{resize:none;max-height:min(104px,18dvh);height:25px;font-size:16px;line-height:24px;background:transparent;outline:none}
+#root .drift-composer [role=menu]{bottom:calc(100% + 8px);max-height:46dvh;overflow:auto;z-index:1}
+@media(min-width:1024px){
+ #root .drift-workspace[data-chat=true] .workspace-chat-scroll{padding-bottom:4px}
+ #root [data-chat=true] .no-print:has(.drift-composer){position:static;padding-top:8px}
+}
+#root .setup .setup-block{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;border-top:1px solid var(--line);padding-top:18px}
+#root .setup .setup-block:first-child{border:0;padding:0}
+#root .setup .setup-block h2{grid-column:1/-1;display:flex;align-items:center;gap:10px;letter-spacing:-.025em;font-weight:620;font-size:18px}
+#root .setup .setup-block h2 span{display:grid;place-items:center;color:var(--accent);background:var(--raised);width:29px;height:29px;border-radius:10px;font-size:14px}
+#root .setup .setup-block p{margin:0;font-size:13px}
+#root .setup>div{display:flex;align-items:center;gap:18px;margin-top:30px}
+#root .setup>div img{width:92px}
+#root .setup>div h1{margin:0}
+#root .setup>div p{margin-bottom:0}
+#root .setup .workspace-primary{width:100%;justify-content:center}
+#root .setup>form{margin-top:24px}
+@media(max-width:620px){
+ #root .setup .setup-block{grid-template-columns:minmax(0,1fr)}
+ #root .setup>div img{width:69px}
+ #root .setup{padding:23px 13px}
+ #root .setup>div p{font-size:14px}
+}
+/* Studio's dawn arc separates the comparison from the darker Orbit sky. */
+#root [data-layout=studio]{--space:#252044;--light:#534381;--nebula:#a45179;--rim:#e7dfff40}
+:root[data-theme=light] #root [data-layout=studio]{--space:#e1dcff;--light:#bfbcff;--nebula:#ffc2a6;--rim:#fff9}
+#root [data-layout=studio] .cosmos{background:radial-gradient(ellipse at 78% 68%,var(--nebula),transparent 43%),linear-gradient(155deg,var(--space) 21%,var(--light) 79%,var(--nebula))}
+#root [data-layout=studio] .cosmos:after{background:linear-gradient(transparent 67%,var(--bg)),linear-gradient(to right,var(--dots) 1px,transparent 1px) 0 0 /32px 32px,linear-gradient(to bottom,var(--dots) 1px,transparent 1px) 0 0 /32px 32px}
+#root [data-layout=studio] .launch-case .case-number{padding:16px 0 19px}
+.case-number small{font-size:13px;color:var(--soft)}
+#root .drift-home .home-mobile-nav{color:var(--ink)}
+#root .home-mobile-nav>*{min-height:44px}
+#root .workspace-chat-starters p{margin-top:6px}
+@media (max-width:760px){
+ #root .workspace-mobile-advisors .workspace-mobile-team .workspace-bot{flex-basis:calc((100% - 18px)/4)}
+ #root .workspace-mobile-advisors .workspace-mobile-team .workspace-bot .truncate{font-size:11px}
+ #root .workspace-mobile-advisors>section>div:first-child button{min-height:34px}
+ #root .workspace-chat-starters [role=group]{max-height:112px}
+ #root .drift-workspace .workspace-chat-empty{padding:clamp(12px,4vh,38px) 22px;border-radius:24px}
+ #root .workspace-mobile-advisors .workspace-mobile-team .workspace-bot{scroll-snap-align:start;scroll-margin-inline-start:3px}
+}
+@media(max-width:369px){
+ #root .workspace-mobile-advisors .workspace-mobile-team .workspace-bot{flex-basis:calc((100% - 12px)/3)}
+}
+@media(max-height:720px) and (max-width:760px){
+ #root .drift-workspace .workspace-chat-empty{padding:11px 15px}
+}
+/* Keep the stop control clear of the mobile climbing path. */
+@media(max-width:720px){
+ #root .home-main .launch .home-replay{top:10px;left:12px;bottom:auto;right:auto;padding:8px 11px;font-size:12px;gap:5px}
+ #root .home-replay span{display:none}
+}

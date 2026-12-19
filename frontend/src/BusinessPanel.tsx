@@ -1,7 +1,8 @@
-import { ArrowRight, ChevronDown, Gavel, LoaderCircle } from 'lucide-react'
+import { ArrowRight, ChevronDown, Gavel, LoaderCircle, Tags, Users, Megaphone } from 'lucide-react'
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
-import { LIMITS } from './fallbackEngine.ts'
+import { LIMITS, outcome } from './fallbackEngine.ts'
 import type { Inputs, PlanKey } from './types.ts'
+import './decision-design.css'
 import { planColor, usd } from './ui.tsx'
 
 type Key = keyof Inputs
@@ -13,24 +14,25 @@ function Field({ k, label, value, onChange, unit, hint, slider }: FieldProps) {
   const [draft, setDraft] = useState<string | null>(null)
   const [lo, hi] = LIMITS[k]
   const whole = k === 'capacity_per_worker'
-  const typed = draft === null ? value : draft.trim() === '' ? NaN : Number(draft)
-  const bad = !(typed >= lo && typed <= hi) || (whole && !Number.isInteger(typed))
   const money = unit?.startsWith('$')
+  const valid = (s:string) => (money ? /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/ : /^(?:\d+\.?\d*|\.\d+)$/).test(s)
+  const typed = draft === null ? value : !valid(draft) ? NaN : Number(draft)
+  const bad = !(typed >= lo && typed <= hi) || (whole && !Number.isInteger(typed))
   const note = money ? unit!.slice(1).trim() : unit
   return (
-    <div>
-      <div className="flex min-h-11 items-center justify-between gap-3">
-        <label htmlFor={id} className="text-[13px] leading-tight text-soft">{label}</label>
-        <div className={`flex h-9 w-[128px] shrink-0 items-center rounded-full border bg-panel px-3 focus-within:border-soft ${bad ? 'border-bad' : 'border-line'}`}>
+    <div className={"decision-field"+(slider?" decision-wide":"")}>
+      <div className="decision-field-line">
+        <label htmlFor={id} className="decision-label">{label}</label>
+        <div className={`decision-input ${bad ? 'border-bad' : 'border-line'}`}>
           {money && <span className="num text-faint">$</span>}
           <input id={id} inputMode={whole ? 'numeric' : 'decimal'} autoComplete="off" value={draft ?? (money && !Number.isInteger(value) ? value.toFixed(2) : String(value))} aria-invalid={bad} aria-describedby={bad || hint ? `${id}-note` : undefined}
             onFocus={e => e.target.select()} onBlur={() => setDraft(null)} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()}
             onChange={e => {
-              const text = e.target.value.replace(/[$,\s]/g, ''), n = Number(text)
+              const text = e.target.value.trim().replace(/^\$/, '').replace(/^(\d{1,3}(?:,\d{3})+)(?=\.|$)/, group=>group.replaceAll(',', '')), n = Number(text)
               setDraft(text)
-              if (text && n >= lo && n <= hi && (!whole || Number.isInteger(n))) onChange(k, n)
+              if (valid(text) && n >= lo && n <= hi && (!whole || Number.isInteger(n))) onChange(k, n)
             }}
-            className="num w-full min-w-0 bg-transparent text-right outline-none" />
+            className="decision-value w-full min-w-0 bg-transparent outline-none" />
           {note && <span className="ml-1 whitespace-nowrap text-xs text-faint">{note}</span>}
         </div>
       </div>
@@ -41,7 +43,7 @@ function Field({ k, label, value, onChange, unit, hint, slider }: FieldProps) {
       )}
       {(bad || hint) && (
         <p id={`${id}-note`} className={`pb-2 text-xs leading-snug ${bad ? 'text-bad' : 'text-faint'}`}>
-          {bad ? `Use ${whole ? 'a whole number' : 'a number'} from ${lo.toLocaleString()} to ${hi.toLocaleString()}.` : hint}
+          {bad ? `Use ${whole ? 'a whole number' : money ? 'up to two decimal places' : 'a number'} from ${lo.toLocaleString()} to ${hi.toLocaleString()}.` : hint}
         </p>
       )}
     </div>
@@ -49,11 +51,11 @@ function Field({ k, label, value, onChange, unit, hint, slider }: FieldProps) {
 }
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
-  <details open className="group border-t border-line">
+  <details className="group decision-assumptions">
     <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between font-medium [&::-webkit-details-marker]:hidden">
       {title}<ChevronDown size={16} aria-hidden className="text-faint transition-transform group-open:rotate-180" />
     </summary>
-    <div className="pb-3">{children}</div>
+    <div className="decision-fields">{children}</div>
   </details>
 )
 
@@ -72,14 +74,15 @@ interface Props {
 
 export default function BusinessPanel({ name, onName, inputs: i, onChange, comparing, active, onActive, onCopy, convening, onConvene }: Props) {
   const nameId = useId()
+  const [category,setCategory] = useState<'sales'|'team'|'ads'>('sales')
+  const live = outcome(i)
   const field = (k: Key, label: string, rest: Partial<FieldProps> = {}) => <Field key={`${active}-${k}`} k={k} label={label} value={i[k]} onChange={onChange} {...rest} />
   const lost = Math.round((1 - 1.1 ** -i.price_elasticity) * 100)
-  const fromAds = Math.round(i.ad_sensitivity * Math.sqrt(i.daily_ad_spend))
-  const step = i.baseline_price >= 20 ? 0.25 : 0.05
+  const fromAds = outcome(i).demand - outcome({...i, daily_ad_spend: 0}).demand
   return (
-    <section aria-labelledby={`${nameId}-h`} className="flex flex-col" style={{ '--accent': planColor(comparing ? active : 'A') } as CSSProperties}>
+    <section aria-labelledby={`${nameId}-h`} className="flex flex-col decision-editor" style={{ '--accent': planColor(comparing ? active : 'A') } as CSSProperties}>
       <div className="flex min-h-11 items-center justify-between">
-        <h2 id={`${nameId}-h`} className="text-base font-medium">My business</h2>
+        <h2 id={`${nameId}-h`} className="text-base font-medium">Business name</h2>
       </div>
       <label htmlFor={nameId} className="sr-only">Business name</label>
       <input id={nameId} value={name} maxLength={120} onChange={e => onName(e.target.value)} placeholder="Business name" autoComplete="organization"
@@ -101,24 +104,45 @@ export default function BusinessPanel({ name, onName, inputs: i, onChange, compa
         </div>
       )}
 
-      <Section title="Pricing and demand">
-        {field('avg_price', 'Average price', { unit: '$', slider: { min: 0.5, max: Math.max(1, i.baseline_price * 2.5, i.avg_price), step } })}
-        {field('baseline_price', 'Usual price', { unit: '$', hint: 'What regulars are used to paying.' })}
-        {field('baseline_daily_demand', 'Daily sales at that price')}
-        {field('unit_cost', 'Cost to make one sale', { unit: '$', hint: 'Ingredients, stock or supplies. Leave out rent and wages.' })}
-        {field('price_elasticity', 'Price sensitivity', { hint: `A 10% price rise would lose about ${lost}% of regulars. This is the number to test, because the best price depends on it most.` })}
-      </Section>
-      <Section title="Rent and staffing">
-        {field('monthly_rent', 'Monthly rent', { unit: '$' })}
-        {field('hourly_wage', 'Hourly wage', { unit: '$ /hr' })}
-        {field('shift_hours', 'Shift length', { unit: 'hours' })}
-        {field('capacity_per_worker', 'Sales one worker can handle', { unit: '/day' })}
-      </Section>
-      <Section title="Marketing">
-        {field('daily_ad_spend', 'Daily ad spend', { unit: '$', slider: { min: 0, max: Math.max(200, i.daily_ad_spend), step: 5 } })}
-        {field('ad_sensitivity', 'Ad strength', { hint: `At this budget, ads bring in about ${fromAds} ${fromAds === 1 ? 'sale' : 'sales'} a day.` })}
-      </Section>
-
+      <div className="decision-impact">
+        <span>Modeled daily profit</span>
+        <strong className={live.net_daily_profit>=0?'text-good':'text-bad'}>{usd(live.net_daily_profit)}</strong>
+        <div><span>{live.demand.toLocaleString()} sales</span><span>{live.workers} {live.workers===1?'worker':'workers'}</span></div>
+      </div>
+      <div className="decision-tabs" role="group" aria-label="Number categories">
+        {([['sales','Pricing',Tags],['team','Team & rent',Users],['ads','Advertising',Megaphone]] as const).map(([key,label,Icon])=><button type="button" key={key} aria-pressed={category===key} onClick={()=>setCategory(key)}><Icon size={19} aria-hidden/>{label}</button>)}
+      </div>
+      {category==='sales' && <div className="decision-content">
+        <h3>Price & sales</h3>
+        <p>Set a test price. Your usual price and sales describe the baseline.</p>
+        <div className="decision-fields">
+          {field('avg_price','Average price',{unit:'$',slider:{min:.01,max:Math.max(1,i.baseline_price*2.5,i.avg_price),step:0.01}})}
+          {field('baseline_price','Usual price',{unit:'$'})}
+          {field('baseline_daily_demand','Daily sales at that price')}
+          {field('unit_cost','Cost to make one sale',{unit:'$',hint:'Excludes rent and wages.'})}
+        </div>
+        <Section title="Demand assumption">
+          {field('price_elasticity','Price sensitivity',{hint:`A 10% price rise would lose about ${lost}% of regulars in this model.`})}
+        </Section>
+      </div>}
+      {category==='team' && <div className="decision-content">
+        <h3>Team & operating costs</h3><p>Enter your wages, rent and the sales your team can handle.</p>
+        <div className="decision-fields">
+          {field('monthly_rent','Monthly rent',{unit:'$'})}
+          {field('hourly_wage','Hourly wage',{unit:'$ /hr'})}
+          {field('shift_hours','Shift length',{unit:'hours'})}
+          {field('capacity_per_worker','Sales one worker can handle',{unit:'/day'})}
+        </div>
+      </div>}
+      {category==='ads' && <div className="decision-content">
+        <h3>Advertising budget</h3><p>Set the daily spend and adjust your estimate of its effectiveness.</p>
+        <div className="decision-fields">
+          {field('daily_ad_spend','Daily ad spend',{unit:'$',slider:{min:0,max:Math.max(200,i.daily_ad_spend),step:.01}})}
+        </div>
+        <Section title="Advertising assumption">
+          {field('ad_sensitivity','Ad strength',{hint:`At this budget, the model estimates ${fromAds.toLocaleString()} additional ${fromAds===1?'sale':'sales'} a day at your current price.`})}
+        </Section>
+      </div>}
       <div className="sticky bottom-0 -mx-4 border-t border-line bg-bg px-4 pb-4 pt-3">
         <button type="button" onClick={onConvene} disabled={convening}
           className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-cta font-semibold text-cta-ink transition-opacity hover:opacity-90 disabled:opacity-70">

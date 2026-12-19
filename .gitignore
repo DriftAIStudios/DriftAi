@@ -1,8 +1,8 @@
-node_modules
-dist
-dist-single
-.env
-.env.local
-.venv
-__pycache__
-.pytest_cache
+node_modules/
+dist/
+__pycache__/
+.pytest_cache/
+*.db
+*.pyc
+.env*
+.site-dev/

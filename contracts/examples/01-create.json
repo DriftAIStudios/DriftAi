@@ -1,0 +1,63 @@
+{
+  "kind": "create",
+  "document": {
+    "schemaVersion": 1,
+    "name": "Spoke & Spanner",
+    "theme": {
+      "palette": "paper",
+      "display": "sans",
+      "density": "airy",
+      "corners": "soft"
+    },
+    "pages": [
+      {
+        "id": "home",
+        "label": "Home",
+        "title": "Spoke & Spanner | Mobile bicycle repair",
+        "description": "See what a mobile bike repair visit can cover and how to get your bike ready.",
+        "sections": [
+          {
+            "id": "intro",
+            "kind": "hero",
+            "heading": "Bike repairs at your door.",
+            "body": "From a flat tire to a stubborn gear, start with a short description of the problem.",
+            "layout": "split",
+            "art": "wheel",
+            "link": {
+              "label": "Explore repairs",
+              "target": "repairs"
+            }
+          },
+          {
+            "id": "repairs",
+            "kind": "group",
+            "heading": "What needs attention?",
+            "layout": "rows",
+            "items": [
+              {
+                "id": "tube",
+                "title": "Flat tires",
+                "body": "Tell us the wheel size and whether the tire is tubeless."
+              },
+              {
+                "id": "gears",
+                "title": "Skipping gears",
+                "body": "Let us know which shift makes the chain jump."
+              }
+            ]
+          },
+          {
+            "id": "prepare",
+            "kind": "text",
+            "heading": "Before the visit",
+            "body": "Leave room around the bike and have your wheel lock key handy.",
+            "layout": "narrow"
+          }
+        ]
+      }
+    ]
+  },
+  "assumptions": [
+    "The two repair categories are suggested copy. Confirm them before publication."
+  ]
+}

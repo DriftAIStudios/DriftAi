@@ -1,5 +1,5 @@
 import { CalendarDays, ChartSpline, HelpCircle, Home, LogIn, LogOut, Moon, Search, SquarePen, Sun, X } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useAuth, UserAvatar } from './auth.tsx'
 import DriftLogo from './DriftLogo.tsx'
 import { titleOf, type Note } from './notes.ts'
@@ -25,9 +25,11 @@ interface Props {
   shown: boolean
   onHide: () => void
   calendarCount: number
+  isDashboard: boolean
+  team: ReactNode
 }
 
-export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, light, onTheme, shown, onHide, calendarCount }: Props) {
+export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, light, onTheme, shown, onHide, calendarCount, team, isDashboard }: Props) {
   const { user, signOut } = useAuth()
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
@@ -37,21 +39,21 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
   const row = (on: boolean) => `flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-[13px] transition-colors pointer-coarse:min-h-11 ${on ? 'bg-surface-2 text-ink border border-line' : 'border border-transparent text-soft hover:bg-surface-2 hover:text-ink'}`
   return (
     <>
-      {shown && <div className="fixed inset-0 z-30 bg-black/60 xl:hidden" onClick={onHide} />}
-      <aside aria-label="Workspace navigation" className={`flex min-h-0 flex-col gap-1 border-r border-line bg-bg p-3 max-xl:fixed max-xl:inset-y-0 max-xl:left-0 max-xl:z-40 max-xl:w-[272px] ${shown ? 'pop' : 'max-xl:hidden'}`}>
-        <div className="flex h-11 items-center justify-between pl-1.5">
+      {shown && <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={onHide} />}
+      <aside aria-label="Workspace navigation" className={`scroll-thin flex min-h-0 flex-col gap-1 overflow-y-auto border-r border-line bg-bg p-3 max-lg:fixed max-lg:inset-y-0 max-lg:left-0 max-lg:z-40 max-lg:w-[min(340px,100vw)] ${shown ? 'pop' : 'max-lg:hidden'}`}>
+        <div className="flex h-11 shrink-0 items-center justify-between pl-1.5">
           <button type="button" onClick={() => onNavigate('landing')} title="Back to Overview" className="focus-visible:outline-none">
             <DriftLogo size={20} />
           </button>
           <div className="flex">
             <button type="button" onClick={onTheme} aria-label={light ? 'Use dark mode' : 'Use light mode'} className="grid size-9 place-items-center rounded-lg text-soft hover:bg-surface-2 hover:text-ink">{light ? <Moon size={16} /> : <Sun size={16} />}</button>
-            <button type="button" onClick={onHide} aria-label="Close the menu" className="grid size-9 place-items-center rounded-lg text-soft hover:bg-surface-2 hover:text-ink xl:hidden"><X size={17} /></button>
+            <button type="button" onClick={onHide} aria-label="Close the menu" className="grid size-9 place-items-center rounded-lg text-soft hover:bg-surface-2 hover:text-ink lg:hidden"><X size={17} /></button>
           </div>
         </div>
 
-        <div className="mt-1 space-y-0.5">
+        <div className="side-links mt-1 grid shrink-0 grid-cols-2 gap-0.5">
           <button type="button" onClick={() => onNavigate('landing')} className={row(false)}><Home size={15} aria-hidden /> Overview</button>
-          <button type="button" aria-current={openId === null ? 'page' : undefined} onClick={() => onOpen(null)} className={row(openId === null)}><ChartSpline size={15} aria-hidden /> Simulator</button>
+          <button type="button" aria-current={isDashboard && openId === null ? 'page' : undefined} onClick={() => onOpen(null)} className={row(isDashboard && openId === null)}><ChartSpline size={15} aria-hidden /> Workspace</button>
           <button type="button" onClick={() => onNavigate('calendar')} className={row(false)}>
             <CalendarDays size={15} aria-hidden />
             <span className="flex-1">Calendar</span>
@@ -60,8 +62,8 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
           <button type="button" onClick={() => onNavigate('how-it-works')} className={row(false)}><HelpCircle size={15} aria-hidden /> How it works</button>
         </div>
 
+        <div className="shrink-0 bg-bg ">{team}</div>
         <div className="my-2 border-t border-line" />
-
         <div className="flex items-center justify-between px-2 pb-1">
           <span className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Notes</span>
           <button type="button" onClick={onNew} className="inline-flex items-center gap-1 text-[12px] text-soft hover:text-ink"><SquarePen size={13} aria-hidden /> New</button>
@@ -70,7 +72,7 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
           <Search size={14} aria-hidden /><span className="sr-only">Search notes</span>
           <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search notes" className="min-w-0 flex-1 bg-transparent text-[12.5px] text-ink outline-none placeholder:text-faint" />
         </label>
-        <nav aria-label="Your notes" className="scroll-thin mt-2 min-h-0 flex-1 overflow-y-auto">
+        <nav aria-label="Your notes" className="scroll-thin mt-2 min-h-[100px] flex-1 overflow-y-auto">
           {found.length === 0 && <p className="px-2 py-2 text-[12px] leading-relaxed text-faint">{q ? 'No notes match that.' : 'No notes yet. Jot down a call or idea, and Drift attaches your numbers.'}</p>}
           {[...groups].map(([name, list]) => (
             <div key={name} className="mb-3">
@@ -79,7 +81,7 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
             </div>
           ))}
         </nav>
-        <div className="mt-1 border-t border-line pt-2.5">
+        <div className="mt-1 shrink-0 border-t border-line pt-2.5">
           {user ? (
             <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
               <div className="flex min-w-0 items-center gap-2">
@@ -110,7 +112,7 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
               <LogIn size={15} aria-hidden /> Sign in
             </button>
           )}
-          <p className="mt-1.5 px-2 text-[11.5px] leading-relaxed text-faint">Saved locally in this browser. Syncs when API is configured.</p>
+          <p className="mt-1.5 px-2 text-[11.5px] leading-relaxed text-faint">{user?.provider === 'google' && user.verified ? 'Plans and notes reopen on this device. Server snapshots are separate.' : 'Your workspace is stored in this browser.'}</p>
         </div>
       </aside>
     </>

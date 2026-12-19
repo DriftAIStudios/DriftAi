@@ -2,6 +2,7 @@
 
 from decimal import Decimal, ROUND_HALF_EVEN
 from math import ceil, sqrt
+from fractions import Fraction
 
 from models import Inputs
 
@@ -10,6 +11,7 @@ MAX_SWEEP_POINTS = 400
 MAX_CURVE_POINTS = 400
 MAX_CLIFFS = 60
 AD_SATURATION_FACTOR = 3.0
+MAX_MODELED_DEMAND = 1_000_000
 
 
 def round_half_even(value: float, digits: int = 0) -> float | int:
@@ -37,14 +39,18 @@ class _Shop:
             self.ad_demand = min(raw_ad_demand, i.baseline_daily_demand * AD_SATURATION_FACTOR)
         self.combined_base = i.baseline_daily_demand + self.ad_demand
 
+    def raw_demand(self, price: float) -> float:
+        return self.combined_base * (price / self.i.baseline_price) ** -self.i.price_elasticity
+
+    def demand_at(self, price: float) -> int:
+        # Whole-number round is exact for the .5 boundary. Cap extreme extrapolation
+        # before evaluating money, keeping cents within JS safe integer precision.
+        return max(0, round(min(MAX_MODELED_DEMAND, self.raw_demand(price))))
+
     def at(self, price: float) -> tuple[int, int, float, float, float]:
         """(demand, workers, revenue, total cost, net profit) for one day at this price."""
         i = self.i
-        if self.combined_base <= 0:
-            demand = 0
-        else:
-            price_factor = (price / i.baseline_price) ** -i.price_elasticity
-            demand = max(0, int(round_half_even(self.combined_base * price_factor, 0)))
+        demand = self.demand_at(price)
         workers = max(1, -(-demand // i.capacity_per_worker))
         cost = self.fixed + workers * self.shift + demand * i.unit_cost + i.daily_ad_spend
         revenue = float(round_half_even(price * demand, 2))
@@ -53,10 +59,10 @@ class _Shop:
 
 def _sweep_bounds(i: Inputs) -> tuple[int, int, int]:
     """Adaptive price sweep bounds relative to baseline_price, capped at ~400 points."""
-    lo_price = max(0.5, min(i.avg_price, i.baseline_price * 0.5))
+    lo_price = max(0.01, min(i.avg_price, i.baseline_price * 0.5))
     hi_price = max(i.avg_price, i.baseline_price * 2.5)
-    lo_c = max(PRICE_STEP_CENTS, int(round_half_even(lo_price * 100, 0)))
-    hi_c = max(lo_c + PRICE_STEP_CENTS, int(round_half_even(hi_price * 100, 0)))
+    lo_c = max(1, int(round_half_even(lo_price * 100, 0)))
+    hi_c = max(lo_c + 1, int(round_half_even(hi_price * 100, 0)))
     span_c = hi_c - lo_c
     raw_step = ceil(span_c / MAX_SWEEP_POINTS)
     step_c = max(PRICE_STEP_CENTS, ceil(raw_step / PRICE_STEP_CENTS) * PRICE_STEP_CENTS)
@@ -66,32 +72,59 @@ def _sweep_bounds(i: Inputs) -> tuple[int, int, int]:
 def _grid(shop: _Shop, lo_c: int, hi_c: int, step_c: int) -> list[tuple[float, int, float]]:
     """(price, workers, profit before rounding to cents) over adaptive sweep range."""
     i = shop.i
-    combined, start, power = shop.combined_base, i.baseline_price, -i.price_elasticity
     capacity, unit, shift, flat = i.capacity_per_worker, i.unit_cost, shop.shift, shop.fixed + i.daily_ad_spend
     rows = []
     for c in range(lo_c, hi_c + 1, step_c):
         price = c / 100
-        if combined <= 0:
-            demand = 0
-        else:
-            demand = max(0, int(round_half_even(combined * (price / start) ** power, 0)))
+        demand = shop.demand_at(price)
         workers = -(-demand // capacity) or 1
         rows.append((price, workers, (price - unit) * demand - workers * shift - flat))
     if not rows or rows[-1][0] < hi_c / 100:
         price = hi_c / 100
-        demand = 0 if combined <= 0 else max(0, int(round_half_even(combined * (price / start) ** power, 0)))
+        demand = shop.demand_at(price)
         workers = -(-demand // capacity) or 1
         rows.append((price, workers, (price - unit) * demand - workers * shift - flat))
     return rows
 
 
 def _best(shop: _Shop, cents: range, current: float) -> tuple[float, float]:
-    """Best (price, profit) over a range of cents. The current price always competes, so the gap is never above zero."""
+    """Exact cent optimum: demand is nonincreasing, and profit is nondecreasing
+    within each equal-demand run (staffing and costs are constant).
+    Search only the final cent of each run, retaining the earliest tied cent;
+    the current price competes first. Display sampling is independent.
+    """
     best_price, best_profit = current, shop.at(current)[4]
-    for c in cents:
-        profit = shop.at(c / 100)[4]
+    c, hi = cents.start, cents.stop - 1
+    while c <= hi:
+        demand = shop.demand_at(c / 100)
+        end = c
+        # Exponential search then binary search for the end of this constant-demand run.
+        jump = 1
+        while end < hi:
+            probe = min(hi, c + jump)
+            if shop.demand_at(probe / 100) != demand:
+                left, right = end + 1, probe - 1
+                while left <= right:
+                    mid = (left + right) // 2
+                    if shop.demand_at(mid / 100) == demand:
+                        end, left = mid, mid + 1
+                    else:
+                        right = mid - 1
+                break
+            end = probe
+            jump *= 2
+        profit = shop.at(end / 100)[4]
         if profit > best_profit:
-            best_price, best_profit = c / 100, profit
+            # Rounded profit may tie on adjacent cents. Choose the earliest matching cent.
+            low, high = c, end
+            while low < high:
+                mid = (low + high) // 2
+                if shop.at(mid / 100)[4] >= profit:
+                    high = mid
+                else:
+                    low = mid + 1
+            best_price, best_profit = low / 100, profit
+        c = end + 1
     return best_price, best_profit
 
 
@@ -101,21 +134,20 @@ def simulate(i: Inputs) -> dict:
     labor, margin = workers * shop.shift, price - i.unit_cost
     utilization = float(round_half_even(demand / (workers * i.capacity_per_worker), 2))
     # Return None when selling at or below unit cost
-    break_even: int | None = None if margin <= 0 else ceil((shop.fixed + labor + i.daily_ad_spend) / margin)
+    break_even: int | None = None if margin <= 0 else ceil(
+        (Fraction(str(i.monthly_rent)) / 30 + workers * Fraction(str(i.hourly_wage)) * Fraction(str(i.shift_hours))
+         + Fraction(str(i.daily_ad_spend))) / (Fraction(str(price)) - Fraction(str(i.unit_cost)))
+    )
 
     lo_c, hi_c, step_c = _sweep_bounds(i)
     grid = _grid(shop, lo_c, hi_c, step_c)
-    optimal_price, optimal_profit = price, net
-    close = max((row[2] for row in grid), default=net) - 0.03
-    for row in grid:
-        if row[2] >= close and (profit := shop.at(row[0])[4]) > optimal_profit:
-            optimal_price, optimal_profit = row[0], profit
-    at_limit = bool(grid) and optimal_price == grid[-1][0] and optimal_price != price
+    # Search every cent independently of the display grid. Input limits bound this work.
+    optimal_price, optimal_profit = _best(shop, range(lo_c, hi_c + 1), price)
+    at_limit = optimal_price == hi_c / 100
 
-    # The best price within 10% of today's: a step an owner can actually try.
-    lo_t = ceil(price * 90 / step_c) * step_c
-    hi_t = int(price * 110 + 1e-9)
-    test_price, test_profit = _best(shop, range(max(lo_t, PRICE_STEP_CENTS), hi_t + 1, step_c), price)
+    lo_t = ceil(price * 90 - 1e-9)
+    hi_t = min(250_000, int(price * 110 + 1e-9))
+    test_price, test_profit = _best(shop, range(max(lo_t, 1), hi_t + 1), price)
 
     warnings = []
     if margin <= 0:
@@ -124,6 +156,8 @@ def simulate(i: Inputs) -> dict:
         warnings.append("break_even_above_team_capacity")
     if at_limit:
         warnings.append("optimal_price_at_search_limit")
+    if shop.raw_demand(min(price, lo_c / 100, max(lo_t, 1) / 100)) > MAX_MODELED_DEMAND:
+        warnings.append("demand_projection_capped")
 
     return {
         "daily_fixed_cost": float(round_half_even(shop.fixed, 2)),
@@ -164,23 +198,29 @@ def _cliff_rows(grid: list[tuple]) -> list[int]:
 
 
 def _cliffs(shop: _Shop, grid: list[tuple]) -> list[dict]:
-    """Where the team size changes between two neighbouring prices."""
-    return [
-        {
-            "price": grid[n][0],
-            "workers_below": grid[n - 1][1],
-            "workers_above": grid[n][1],
-            "profit_jump": float(round_half_even(shop.at(grid[n][0])[4] - shop.at(grid[n - 1][0])[4], 2)),
-        }
-        for n in _cliff_rows(grid)
-    ]
+    """Find the exact cent of the first staffing change in each sampled bracket."""
+    out = []
+    capacity = shop.i.capacity_per_worker
+    for n in _cliff_rows(grid):
+        low, high = round(grid[n - 1][0] * 100) + 1, round(grid[n][0] * 100)
+        initial = grid[n - 1][1]
+        while low < high:
+            mid = (low + high) // 2
+            if max(1, -(-shop.demand_at(mid / 100) // capacity)) < initial:
+                high = mid
+            else:
+                low = mid + 1
+        before, after = shop.at((low - 1) / 100), shop.at(low / 100)
+        out.append({"price": low / 100, "workers_below": before[1], "workers_above": after[1],
+                    "profit_jump": float(round_half_even(after[4] - before[4], 2))})
+    return out
 
 
 def _curve(shop: _Shop, grid: list[tuple], current: float, optimal_price: float) -> list[dict]:
     """Points for the chart. Long curves are thinned, but the cliffs, the peak and today's price always stay."""
     stride = -(-len(grid) // MAX_CURVE_POINTS) or 1
     prices = {row[0] for row in grid[::stride]} | {row[0] for row in grid[-1:]} | {current, optimal_price}
-    prices |= {grid[k][0] for n in _cliff_rows(grid) for k in (n - 1, n)}
+    prices |= {p for cliff in _cliffs(shop, grid) for p in (cliff["price"], (round(cliff["price"] * 100) - 1) / 100)}
     out = []
     for p in sorted(prices):
         demand, workers, revenue, cost, net = shop.at(p)
@@ -223,6 +263,7 @@ def outcome(i: Inputs, demand: int | None = None) -> dict:
     if demand is None:
         demand, workers, _, _, net = shop.at(i.avg_price)
     else:
+        demand = min(MAX_MODELED_DEMAND, max(0, demand))
         workers = max(1, -(-demand // i.capacity_per_worker))
         revenue = float(round_half_even(i.avg_price * demand, 2))
         net = float(round_half_even(revenue - (shop.fixed + workers * shop.shift + demand * i.unit_cost + i.daily_ad_spend), 2))

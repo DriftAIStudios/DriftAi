@@ -85,34 +85,12 @@ export function decodeJwtPayload(token: string): JwtPayload | null {
   }
 }
 
-export function readStoredAuthUser(): AuthUser | null {
-  try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<AuthUser> | null
-    if (!parsed || typeof parsed.sub !== 'string' || !parsed.sub.trim()) return null
-    if (parsed.provider !== 'google' && parsed.provider !== 'email-local' && parsed.provider !== 'guest') return null
-    return {
-      sub: parsed.sub,
-      name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : 'Drift User',
-      email: typeof parsed.email === 'string' ? parsed.email : '',
-      picture: typeof parsed.picture === 'string' ? parsed.picture : undefined,
-      provider: parsed.provider,
-      verified: parsed.provider === 'google' && parsed.verified === true,
-      credential: typeof parsed.credential === 'string' ? parsed.credential : undefined,
-      signedInAt: typeof parsed.signedInAt === 'number' ? parsed.signedInAt : Date.now(),
-    }
-  } catch {
-    return null
-  }
-}
-
 function writeStoredAuthUser(user: AuthUser | null): void {
   try {
     if (!user) {
       localStorage.removeItem(AUTH_STORAGE_KEY)
     } else {
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user))
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...user, credential: undefined }))
     }
   } catch {
     /* private browsing */
@@ -147,32 +125,30 @@ function waitForGsi(timeoutMs = 8000): Promise<GoogleAccountsId | null> {
 }
 
 async function verifyCredentialWithBackend(credential: string): Promise<{ verified: boolean; user?: { id: string; email: string; name: string; picture?: string } }> {
-  const rawBase = import.meta.env.VITE_API_URL as string | undefined
-  const base = rawBase ? rawBase.replace(/\/+$/, '') : ''
-  const forceOffline = import.meta.env.VITE_OFFLINE_MODE === 'true'
-  if (forceOffline) return { verified: false }
   try {
-    const res = await fetch(`${base}/api/auth/google`, {
+    const res = await fetch('/api/auth-session', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ credential }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(12000),
     })
     if (!res.ok) return { verified: false }
     const data = (await res.json()) as { verified?: boolean; user?: { id: string; email: string; name: string; picture?: string } }
-    return { verified: Boolean(data.verified), user: data.user }
+    return { verified: data.verified === true, user: data.user }
   } catch {
     return { verified: false }
   }
 }
 
 interface AuthContextValue {
+  restoring: boolean
+  restoreError: string
+  retrySession: ()=>void
   user: AuthUser | null
   googleConfigured: boolean
+  verifying: boolean
   googleReady: boolean
   signInWithGoogleCredential: (credential: string) => Promise<AuthUser | null>
-  signInWithLocalEmail: (email: string) => AuthUser
-  signInAsGuest: () => AuthUser
   signOut: () => void
   renderGoogleButton: (element: HTMLElement | null, options?: { theme?: 'outline' | 'filled_black'; width?: number }) => void
   googleError: string | null
@@ -182,7 +158,12 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(readStoredAuthUser)
+  const [restoring,setRestoring]=useState(true)
+  const [attempt,setAttempt]=useState(0)
+  const [restoreError,setRestoreError]=useState('')
+  const retrySession=useCallback(()=>{setRestoring(true);setAttempt(n=>n+1)},[])
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [verifying,setVerifying]=useState(false)
   const [googleReady, setGoogleReady] = useState(false)
   const [googleError, setGoogleError] = useState<string | null>(null)
 
@@ -200,7 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return null
       }
 
-      // Immediately store the real Google Identity Services profile (backend verification pending)
+      // Construct a candidate profile; do not sign in until verified.
       const initialUser: AuthUser = {
         sub: payload.sub,
         name: payload.name || payload.given_name || (payload.email ? deriveNameFromEmail(payload.email) : 'Google User'),
@@ -208,14 +189,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         picture: payload.picture,
         provider: 'google',
         verified: false,
-        credential,
         signedInAt: Date.now(),
       }
-      persistUser(initialUser)
 
-      // Opportunistically verify against POST /api/auth/google when backend is configured
+      // Require backend verification before accepting Google sign-in.
+      setVerifying(true)
       const check = await verifyCredentialWithBackend(credential)
-      if (check.verified) {
+      setVerifying(false)
+      if (check.verified && check.user?.id === payload.sub) {
         const verifiedUser: AuthUser = {
           ...initialUser,
           sub: check.user?.id || initialUser.sub,
@@ -227,43 +208,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         persistUser(verifiedUser)
         return verifiedUser
       }
-      return initialUser
+      setGoogleError('Google sign-in could not be verified. Please try again.')
+      return null
     },
     [persistUser],
   )
-
-  const signInWithLocalEmail = useCallback(
-    (rawEmail: string): AuthUser => {
-      const email = rawEmail.trim().toLowerCase()
-      const localUser: AuthUser = {
-        sub: `local:${email}`,
-        name: deriveNameFromEmail(email),
-        email,
-        provider: 'email-local',
-        verified: false,
-        signedInAt: Date.now(),
-      }
-      persistUser(localUser)
-      return localUser
-    },
-    [persistUser],
-  )
-
-  const signInAsGuest = useCallback((): AuthUser => {
-    const guestUser: AuthUser = {
-      sub: 'guest',
-      name: 'Guest',
-      email: '',
-      provider: 'guest',
-      verified: false,
-      signedInAt: Date.now(),
-    }
-    persistUser(guestUser)
-    return guestUser
-  }, [persistUser])
 
   const signOut = useCallback(() => {
     persistUser(null)
+    setRestoring(true)
+    void fetch('/api/auth-session',{method:'DELETE',signal:AbortSignal.timeout(12000)})
+      .then(res=>{if(!res.ok)throw Error();setRestoreError('')})
+      .catch(()=>setRestoreError('Sign-out unconfirmed. Reloading could reopen your session.'))
+      .finally(()=>setRestoring(false))
     try {
       window.google?.accounts?.id?.disableAutoSelect()
     } catch {
@@ -272,10 +229,51 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [persistUser])
 
   useEffect(() => {
+    let active = true
+
+    const stop=new AbortController()
+    const timer=window.setTimeout(()=>stop.abort(),12000)
+    setRestoreError('')
+    void fetch('/api/auth-session', { cache: 'no-store',signal:stop.signal }).then(async res => {
+      if(res.status===401){
+        if(active){writeStoredAuthUser(null);setRestoreError('Session expired. Sign in again.')}
+        return
+      }
+      if (!res.ok) throw Error()
+      const data = await res.json()
+      if(!active)return
+      if(data.verified===false){writeStoredAuthUser(null);return}
+      if(data.verified!==true||!data.user?.id)throw Error()
+      setUser(current => {
+        if (current) return current
+        const restored: AuthUser = { sub: data.user.id, name: data.user.name || 'Google User', email: data.user.email || '', picture: data.user.picture, provider: 'google', verified: true, signedInAt: Date.now() }
+        writeStoredAuthUser(restored)
+        return restored
+      })
+    }).catch(()=>{if(active)setRestoreError('Could not check your session. Your workspace is locked.')})
+      .finally(()=>{clearTimeout(timer);if(active)setRestoring(false)})
+    return ()=>{active=false;stop.abort();clearTimeout(timer)}
+  }, [attempt])
+
+  useEffect(()=>{
+    function expired(){persistUser(null);setRestoreError('Session expired. Sign in again.')}
+    window.addEventListener('drift-expired',expired)
+    return ()=>window.removeEventListener('drift-expired',expired)
+  },[persistUser])
+
+  useEffect(() => {
     if (!isGoogleConfigured) return
     let active = true
+    const src='https://accounts.google.com/gsi/client'
+    if(!window.google?.accounts?.id && !Array.from(document.scripts).some(s=>s.src===src)){
+      const script=document.createElement('script')
+      script.src=src
+      script.async=true
+      document.head.appendChild(script)
+    }
     void waitForGsi().then(gsi => {
-      if (!active || !gsi) return
+      if (!active) return
+      if (!gsi) { setGoogleError('Google sign-in could not load. Check your connection and reload the page.'); return }
       try {
         gsi.initialize({
           client_id: GOOGLE_CLIENT_ID,
@@ -291,7 +289,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setGoogleReady(true)
       } catch (err) {
         console.warn('Google Identity Services init failed:', err)
-        setGoogleError('Could not initialize Google Sign-In. Check your VITE_GOOGLE_CLIENT_ID.')
+        setGoogleError('Could not initialize Google Sign-In. Please reload or contact the workspace owner.')
       }
     })
     return () => {
@@ -306,15 +304,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         element.innerHTML = ''
         window.google.accounts.id.renderButton(element, {
           theme: options?.theme ?? 'outline',
-          size: 'large',
+          size: 'medium',
           type: 'standard',
           shape: 'rectangular',
           text: 'continue_with',
-          logo_alignment: 'left',
+          logo_alignment: 'center',
           width: options?.width ?? 360,
         })
       } catch (err) {
-        console.warn('Could not render Google button:', err)
+        setGoogleReady(false);setGoogleError('Could not display Google sign-in. Reload to try again.')
       }
     },
     [googleReady],
@@ -324,18 +322,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AuthContextValue>(
     () => ({
-      user,
+      user,restoring,retrySession,restoreError,verifying,
       googleConfigured: isGoogleConfigured,
       googleReady,
       signInWithGoogleCredential,
-      signInWithLocalEmail,
-      signInAsGuest,
       signOut,
       renderGoogleButton,
       googleError,
       clearGoogleError,
     }),
-    [user, googleReady, signInWithGoogleCredential, signInWithLocalEmail, signInAsGuest, signOut, renderGoogleButton, googleError, clearGoogleError],
+    [user, verifying,restoring,restoreError,retrySession, googleReady, signInWithGoogleCredential, signOut, renderGoogleButton, googleError, clearGoogleError],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

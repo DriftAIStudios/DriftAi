@@ -1,0 +1,63 @@
+#root .drift-composer .voice-trigger{
+  display:flex;align-items:center;justify-content:center;flex:none;gap:6px;
+  height:44px;min-width:44px;padding:0 11px;border-radius:14px;color:var(--ink);
+  background:var(--raised);font-weight:530;font-size:12px
+}
+#root .drift-composer .voice-trigger:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+@media(max-width:660px){
+  #root .drift-composer .voice-trigger{padding:0}
+  #root .drift-composer .voice-trigger span{display:none}
+  #root .drift-workspace .drift-composer{padding-inline:6px;gap:5px}
+  #root .drift-workspace .drift-composer>button{width:44px;height:44px}
+}
+#root .drift-composer input:focus-visible{outline:none}
+#root .drift-workspace .drift-composer:focus-within{box-shadow:0 0 0 2px var(--accent)}
+dialog.voice-dialog{
+  color:var(--ink);background:var(--panel);margin:auto;padding:0;width:min(408px,calc(100% - 24px));
+  max-width:none;max-height:calc(100dvh - 32px);overflow:auto;overscroll-behavior:contain;
+  box-shadow:0 20px 80px #030b235c,inset 0 1px 0 #ffffff14;
+  border:1px solid var(--line);border-radius:24px;font-size:14px;line-height:1.48;text-align:left
+}
+.voice-dialog::backdrop{background:rgb(4 11 29 / .64);backdrop-filter:blur(7px)}
+.voice-dialog header,.voice-dialog header span,.voice-dialog button,.voice-permission,.voice-actions,.voice-wave{
+  display:flex;gap:8px;align-items:center
+}
+.voice-dialog header{padding:6px 9px 6px 22px;justify-content:space-between;border-bottom:1px solid var(--line)}
+.voice-dialog header span{color:var(--soft);font-weight:560;font-size:13px}
+.voice-dialog button{
+  color:var(--ink);background:transparent;min-height:44px;min-width:44px;justify-content:center;
+  cursor:pointer;border-radius:13px;font-size:14px;font-weight:560
+}
+.voice-body{padding:22px}
+.voice-dialog h2{font-size:23px;line-height:1.21;font-weight:620;letter-spacing:-.035em;margin:0 0 9px;outline:none}
+.voice-dialog p{margin:0;color:var(--soft);font-size:14px}
+.voice-permission{
+  padding:15px 14px;gap:12px;align-items:start;background:var(--raised);border:1px solid var(--line);margin-top:19px;border-radius:16px
+}
+.voice-permission svg{flex:none;color:var(--accent)}
+.voice-permission strong{display:block;margin:0 0 3px;font-weight:570}
+.voice-dialog label{display:block;font-weight:600;margin:18px 0 6px}
+.voice-dialog textarea{
+  width:100%;display:block;resize:vertical;background:var(--bg);color:var(--ink);
+  font:inherit;font-size:16px;border:1px solid var(--rail);border-radius:13px;padding:12px;min-height:96px
+}
+.voice-dialog .voice-hint{margin-top:8px;font-size:13px}
+.voice-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:19px 0 -7px}
+.voice-actions button{background:var(--raised);padding:10px 12px}
+.voice-actions .voice-main{background:linear-gradient(#2e65d4,#224eb1);color:white;box-shadow:inset 0 1px 1px #fff4}
+.voice-actions .voice-alt{background:transparent;color:var(--soft)}
+.voice-dialog button:not(:disabled):hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.voice-dialog button:disabled{opacity:.56;cursor:default}
+.voice-dialog :is(button,textarea):focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.voice-wave{justify-content:center;gap:4px;height:75px;margin-top:12px}
+.voice-wave i{width:4px;border-radius:4px;background:var(--accent)}
+.voice-dialog .voice-clock{text-align:center;font-variant-numeric:tabular-nums}
+@media(prefers-reduced-motion:no-preference){
+ .voice-wave i{animation:voice-sample .75s ease-in-out infinite alternate}
+ @keyframes voice-sample{to{transform:scaleY(.33)}}
+}
+@media(max-width:360px),(max-height:600px){
+ .voice-body{padding:15px}
+ .voice-dialog header{padding-block:2px}
+ .voice-permission,.voice-actions{margin-top:11px}
+}

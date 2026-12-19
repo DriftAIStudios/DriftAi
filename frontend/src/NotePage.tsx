@@ -26,7 +26,8 @@ function Dictate({ onText }: { onText: (text: string) => void }) {
   const speech = useRef<Speech | null>(null), add = useRef(onText)
   add.current = onText
   useEffect(() => () => { if (speech.current) { speech.current.onend = () => {}; speech.current.stop() } }, [])
-  if (!Recognizer) return null
+  const policy = (document as Document & {featurePolicy?:{allowsFeature:(name:string)=>boolean}}).featurePolicy
+  if (import.meta.env.VITE_ENABLE_NOTE_DICTATION!=='true' || !Recognizer || policy?.allowsFeature('microphone')===false) return null
   function start() {
     const r = new Recognizer!()
     r.continuous = true
@@ -36,8 +37,8 @@ function Dictate({ onText }: { onText: (text: string) => void }) {
     r.onerror = e => setProblem(e.error === 'not-allowed' ? 'Your browser blocked the microphone.' : e.error === 'no-speech' ? 'I did not hear anything.' : 'Dictation stopped. Try again.')
     setProblem('')
     speech.current = r
-    r.start()
-    setOn(true)
+    try { r.start(); setOn(true) }
+    catch { speech.current = null; setProblem('Dictation is unavailable. You can still type this note.') }
   }
   return (
     <>

@@ -1,0 +1,83 @@
+/* Standalone dialog, mounted outside the scrollable workspace. */
+#root .fd-launch,
+.fd-dialog .fd-head>div {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font-size:14px;font-weight:600;line-height:1.3;letter-spacing:-.018em;
+  color:var(--ink);white-space:nowrap;
+}
+#root .fd-launch {
+  padding:9px 12px;min-height:44px;border:1px solid var(--line);border-radius:14px;
+  background:var(--panel);box-shadow:inset 0 1px #ffffff0d;
+}
+#root .fd-launch:hover {background:var(--raised);border-color:var(--accent)}
+#root .fd-launch>span,.fd-dialog .fd-head span {
+  color:var(--soft);font-size:11px;border-radius:20px;
+  background:var(--raised);padding:3px 8px;font-weight:560;letter-spacing:.01em;
+}
+#root .fd-launch>svg,.fd-dialog .fd-head>div>svg,.fd-panel h3 svg {color:var(--accent);flex-shrink:0}
+.fd-dialog {
+  margin:auto;border-radius:26px;padding:0;overscroll-behavior:contain;
+  background:radial-gradient(ellipse 85% 160px at 8% 0%,#638ded24,transparent),var(--panel);
+  color:var(--ink);width:min(510px,calc(100% - 24px));max-width:none;
+  max-height:calc(100dvh - 28px);overflow-y:auto;text-align:left;
+  border:1px solid var(--line);box-shadow:0 28px 95px #030f3052,inset 0 1px #ffffff20;
+  font-size:14px;line-height:1.5;
+  --fd-gutter:clamp(16px,4vw,26px);
+}
+.fd-dialog::backdrop {background:#071225a6;backdrop-filter:blur(7px)}
+.fd-dialog .fd-head,.fd-dialog .fd-actions,.fd-panel dl>div {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+.fd-dialog .fd-head {
+  padding:7px calc(var(--fd-gutter) - 8px) 7px var(--fd-gutter);
+  border-bottom:1px solid var(--line);
+}
+.fd-dialog button {
+  min-height:44px;display:inline-flex;align-items:center;justify-content:center;
+  gap:7px;padding:8px 14px;background:var(--raised);border:1px solid var(--line);
+  color:var(--ink);font-weight:560;font-size:14px;border-radius:14px;
+}
+.fd-dialog .fd-head button {width:44px;padding:0;border:none;background:transparent}
+.fd-dialog .fd-main {
+  background:linear-gradient(180deg,#3169d9,#2053b7);border-color:#ffffff18;
+  color:white;box-shadow:inset 0 1px #ffffff30,0 5px 16px #182f7a20;
+}
+.fd-dialog button:enabled:hover {box-shadow:inset 0 0 0 2px var(--accent)}
+.fd-dialog :is(input,button):focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+.fd-dialog button:disabled {color:var(--soft);background:var(--raised);box-shadow:none;border-color:var(--line)}
+.fd-inner {padding:var(--fd-gutter)}
+.fd-route {display:flex;align-items:center;list-style:none;gap:9px;margin-bottom:21px}
+.fd-route li {display:flex;align-items:center;gap:6px;color:var(--soft);font-size:12px;font-weight:550}
+.fd-route li:not(:last-child) {flex:1}
+.fd-route li:not(:last-child)::after {content:'';height:1px;flex:1;background:var(--line)}
+.fd-route b {display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--raised)}
+.fd-route [aria-current] {color:var(--ink);font-weight:660}
+.fd-route [aria-current] b {background:#2b60cb;color:white}
+.fd-route [data-past=true] b {color:var(--accent)}
+.fd-dialog h2 {font-weight:625;font-size:clamp(22px,5vw,28px);letter-spacing:-.045em;line-height:1.16;outline:none}
+.fd-dialog p {font-size:14px;margin-top:9px;color:var(--soft)}
+.fd-panel {
+  border:1px solid var(--line);border-radius:17px;background:var(--bg);
+  padding:clamp(12px,3vw,18px);margin:20px 0;
+}
+.fd-panel h3 {display:flex;gap:8px;align-items:center;font-weight:610;font-size:14px;margin-bottom:9px;letter-spacing:-.01em}
+.fd-panel label {display:flex;align-items:center;gap:12px;cursor:pointer;min-height:48px;padding:7px 0}
+.fd-panel input {width:19px;height:19px;flex:none;accent-color:#2b60cb}
+.fd-panel small {display:block;font-size:12px;color:var(--soft)}
+.fd-panel dl>div {padding:7px 0;border-top:1px solid var(--line)}
+.fd-panel dt {color:var(--soft)}
+.fd-panel dd {font-weight:580;text-align:right}
+.fd-panel blockquote {font-size:16px;line-height:1.52;padding:10px 0}
+.fd-panel p {font-size:13px;padding-top:12px;border-top:1px solid var(--line)}
+.fd-panel p:first-child {border:0;margin:0;padding:0}
+@media (max-width:374px) {
+  .fd-route {gap:5px}
+  .fd-route li {font-size:11px;gap:4px}
+  .fd-route b {width:20px;height:20px}
+  .fd-dialog .fd-actions {flex-direction:column}
+  .fd-dialog .fd-actions button {width:100%}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .fd-dialog[open] {animation:fd-open .2s cubic-bezier(.2,.8,.3,1)}
+  @keyframes fd-open {from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+}
