@@ -106,19 +106,38 @@ def enabled() -> bool:
     return _pool is not None
 
 
+def ready() -> bool:
+    """Check schema and privileges without writing or exposing connection details."""
+    if not _pool:
+        return False
+    try:
+        with _pool.connection(timeout=1.5) as conn:
+            return bool(conn.execute("""
+                SELECT bool_and(has_table_privilege(current_user, t, 'INSERT')
+                    AND has_table_privilege(current_user, t, 'SELECT'))
+                    AND has_table_privilege(current_user, 'public.business_profiles','UPDATE')
+                FROM unnest(ARRAY['public.business_profiles','public.saved_scenarios',
+                     'public.decision_briefs','public.bot_messages']) AS tables(t)
+            """).fetchone()[0])
+    except Exception:
+        return False
+
+
 def anonymize(session_id: str) -> str:
     return hashlib.sha256((os.environ.get("SESSION_SALT", "") + session_id).encode()).hexdigest()
 
 
-def _run(statements: list[tuple[str, tuple]]) -> None:
+def _run(statements: list[tuple[str, tuple]]) -> bool:
     if not _pool:
-        return
+        return False
     try:
         with _pool.connection() as conn:
             for sql, args in statements:
                 conn.execute(sql, args)
-    except Exception:  # saving is best effort; the caller already has their answer
+        return True
+    except Exception:
         log.exception("Could not save to the database")
+        return False
 
 
 def _jsonb(value: Any) -> Any:
@@ -127,11 +146,11 @@ def _jsonb(value: Any) -> Any:
     return Jsonb(value)
 
 
-def save_plan(session_id: str, business_type: str, plan_label: str, inputs: dict, result: dict) -> None:
+def save_plan(session_id: str, business_type: str, plan_label: str, inputs: dict, result: dict) -> bool:
     if not _pool:
-        return
+        return False
     sid = anonymize(session_id)
-    _run([
+    return _run([
         ("""insert into public.business_profiles (session_id, business_type, inputs_json) values (%s, %s, %s)
             on conflict (session_id, business_type) do update set inputs_json = excluded.inputs_json""",
          (sid, business_type, _jsonb(inputs))),
@@ -170,35 +189,20 @@ def _row_to_event(row: Any) -> dict:
     }
 
 
-def list_calendar_events(session_id: str | None = None) -> list[dict]:
-    sid = anonymize(session_id) if session_id else None
+def list_calendar_events(session_id: str) -> list[dict]:
+    sid = anonymize(session_id)
     if _pool:
-        try:
-            with _pool.connection() as conn:
-                if sid:
-                    rows = conn.execute(
-                        "select id, date, title, category, amount, notes, source from public.calendar_events where session_id = %s order by date, id",
-                        (sid,),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "select id, date, title, category, amount, notes, source from public.calendar_events order by date, id"
-                    ).fetchall()
-                return [_row_to_event(r) for r in rows]
-        except Exception:
-            log.exception("Could not read calendar events from Postgres; falling back to SQLite.")
-
-    with _sqlite_lock:
-        conn = _get_sqlite()
-        if sid:
+        with _pool.connection() as conn:
             rows = conn.execute(
-                "SELECT id, date, title, category, amount, notes, source FROM calendar_events WHERE session_id = ? ORDER BY date, id",
+                "select id, date, title, category, amount, notes, source from public.calendar_events where session_id = %s order by date, id",
                 (sid,),
             ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT id, date, title, category, amount, notes, source FROM calendar_events ORDER BY date, id"
-            ).fetchall()
+        return [_row_to_event(r) for r in rows]
+    with _sqlite_lock:
+        rows = _get_sqlite().execute(
+            "SELECT id, date, title, category, amount, notes, source FROM calendar_events WHERE session_id = ? ORDER BY date, id",
+            (sid,),
+        ).fetchall()
         return [_row_to_event(r) for r in rows]
 
 
@@ -225,7 +229,8 @@ def create_calendar_event(data: dict) -> dict:
                 )
             return event
         except Exception:
-            log.exception("Could not insert calendar event into Postgres; falling back to SQLite.")
+            log.exception("Could not insert calendar event into Postgres.")
+            raise
 
     with _sqlite_lock:
         conn = _get_sqlite()
@@ -238,7 +243,7 @@ def create_calendar_event(data: dict) -> dict:
     return event
 
 
-def update_calendar_event(event_id: str, patch: dict) -> dict | None:
+def update_calendar_event(event_id: str, owner: str, patch: dict) -> dict | None:
     allowed = {k: v for k, v in patch.items() if k in ("date", "title", "category", "amount", "notes", "source") and v is not None}
     if "amount" in allowed:
         allowed["amount"] = float(allowed["amount"])
@@ -249,52 +254,54 @@ def update_calendar_event(event_id: str, patch: dict) -> dict | None:
             with _pool.connection() as conn:
                 if allowed:
                     sets = ", ".join(f"{col} = %s" for col in allowed)
-                    vals = [*allowed.values(), event_id]
+                    vals = [*allowed.values(), event_id, anonymize(owner)]
                     row = conn.execute(
                         f"""update public.calendar_events set {sets}, updated_at = now()
-                            where id = %s
+                            where id = %s and session_id = %s
                             returning id, date, title, category, amount, notes, source""",
                         vals,
                     ).fetchone()
                 else:
                     row = conn.execute(
-                        "select id, date, title, category, amount, notes, source from public.calendar_events where id = %s",
-                        (event_id,),
+                        "select id, date, title, category, amount, notes, source from public.calendar_events where id = %s and session_id = %s",
+                        (event_id, anonymize(owner)),
                     ).fetchone()
                 return _row_to_event(row) if row else None
         except Exception:
-            log.exception("Could not update calendar event in Postgres; falling back to SQLite.")
+            log.exception("Could not update calendar event in Postgres.")
+            raise
 
     with _sqlite_lock:
         conn = _get_sqlite()
         if allowed:
             sets = ", ".join(f"{col} = ?" for col in allowed)
-            vals = [*allowed.values(), now, event_id]
+            vals = [*allowed.values(), now, event_id, anonymize(owner)]
             cur = conn.execute(
-                f"UPDATE calendar_events SET {sets}, updated_at = ? WHERE id = ?",
+                f"UPDATE calendar_events SET {sets}, updated_at = ? WHERE id = ? AND session_id = ?",
                 vals,
             )
             conn.commit()
             if cur.rowcount == 0:
                 return None
         row = conn.execute(
-            "SELECT id, date, title, category, amount, notes, source FROM calendar_events WHERE id = ?",
-            (event_id,),
+            "SELECT id, date, title, category, amount, notes, source FROM calendar_events WHERE id = ? AND session_id = ?",
+            (event_id, anonymize(owner)),
         ).fetchone()
         return _row_to_event(row) if row else None
 
 
-def delete_calendar_event(event_id: str) -> bool:
+def delete_calendar_event(event_id: str, owner: str) -> bool:
     if _pool:
         try:
             with _pool.connection() as conn:
-                cur = conn.execute("delete from public.calendar_events where id = %s", (event_id,))
+                cur = conn.execute("delete from public.calendar_events where id = %s and session_id = %s", (event_id, anonymize(owner)))
                 return cur.rowcount > 0
         except Exception:
-            log.exception("Could not delete calendar event from Postgres; falling back to SQLite.")
+            log.exception("Could not delete calendar event from Postgres.")
+            raise
 
     with _sqlite_lock:
         conn = _get_sqlite()
-        cur = conn.execute("DELETE FROM calendar_events WHERE id = ?", (event_id,))
+        cur = conn.execute("DELETE FROM calendar_events WHERE id = ? AND session_id = ?", (event_id, anonymize(owner)))
         conn.commit()
         return cur.rowcount > 0

@@ -1,0 +1,23 @@
+-- Drift website service, migration 0002. Additive only: one new table for a project's own photos.
+-- FOR REVIEW. Do not run against an existing database without the owner's preservation procedure.
+-- Until this is applied the builder works as before and the photo routes answer 503 photos_unavailable.
+-- Tokens and engine-only lines are the same as in 0001.
+--@pg SET search_path TO site;
+
+CREATE TABLE site_photos (
+  project_id TEXT NOT NULL REFERENCES site_projects(project_id),
+  photo_id TEXT NOT NULL,
+  workspace_id TEXT NOT NULL REFERENCES site_workspaces(workspace_id),
+  alt TEXT NOT NULL,
+  body {{bytes}} NOT NULL,
+  sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+  byte_count INTEGER NOT NULL CHECK (byte_count > 0),
+  width INTEGER NOT NULL CHECK (width > 0),
+  height INTEGER NOT NULL CHECK (height > 0),
+  created_at {{ts}} NOT NULL,
+  removed_at {{ts}},
+  used_at {{ts}},
+  PRIMARY KEY (project_id, photo_id)
+);
+
+INSERT INTO site_schema_version (version, applied_at) VALUES (2, CURRENT_TIMESTAMP);

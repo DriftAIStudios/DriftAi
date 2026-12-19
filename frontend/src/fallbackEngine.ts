@@ -87,6 +87,7 @@ const MAX_SWEEP_POINTS = 400
 const MAX_CURVE_POINTS = 400
 const MAX_CLIFFS = 60
 const AD_SATURATION_FACTOR = 3.0
+const MAX_MODELED_DEMAND = 1_000_000
 
 /** The parts of the inputs that do not change with price, and one day's result at any price. */
 function shopOf(i: Inputs) {
@@ -98,26 +99,30 @@ function shopOf(i: Inputs) {
     : Math.min(rawAdDemand, i.baseline_daily_demand * AD_SATURATION_FACTOR)
   const combinedBase = i.baseline_daily_demand + adDemand
 
+  const rawDemand = (price: number) => combinedBase * (price / i.baseline_price) ** -i.price_elasticity
+  const demandAt = (price: number) => {
+    const n = Math.max(0, Math.min(MAX_MODELED_DEMAND, rawDemand(price)))
+    const floor = Math.floor(n), fraction = n - floor
+    return floor + (fraction > .5 || (fraction === .5 && floor % 2 !== 0) ? 1 : 0)
+  }
   const at = (price: number) => {
-    const demand = combinedBase <= 0
-      ? 0
-      : Math.max(0, round(combinedBase * (price / i.baseline_price) ** -i.price_elasticity, 0))
+    const demand = demandAt(price)
     const workers = Math.max(1, Math.ceil(demand / i.capacity_per_worker))
     const cost = fixed + workers * shift + demand * i.unit_cost + i.daily_ad_spend
     const revenue = round(price * demand, 2)
     return { demand, workers, revenue, cost, net: round(revenue - cost, 2) }
   }
-  return { fixed, shift, adDemand, combinedBase, at }
+  return { fixed, shift, adDemand, combinedBase, rawDemand, demandAt, at }
 }
 type Shop = ReturnType<typeof shopOf>
 interface Row { price: number; workers: number; raw: number }
 
 /** Adaptive price sweep bounds relative to baseline_price, capped at ~400 points. */
 function sweepBounds(i: Inputs): [number, number, number] {
-  const loPrice = Math.max(0.5, Math.min(i.avg_price, i.baseline_price * 0.5))
+  const loPrice = Math.max(0.01, Math.min(i.avg_price, i.baseline_price * 0.5))
   const hiPrice = Math.max(i.avg_price, i.baseline_price * 2.5)
-  const loC = Math.max(PRICE_STEP_CENTS, round(loPrice * 100, 0))
-  const hiC = Math.max(loC + PRICE_STEP_CENTS, round(hiPrice * 100, 0))
+  const loC = Math.max(1, round(loPrice * 100, 0))
+  const hiC = Math.max(loC + 1, round(hiPrice * 100, 0))
   const spanC = hiC - loC
   const rawStep = Math.ceil(spanC / MAX_SWEEP_POINTS)
   const stepC = Math.max(PRICE_STEP_CENTS, Math.ceil(rawStep / PRICE_STEP_CENTS) * PRICE_STEP_CENTS)
@@ -128,17 +133,15 @@ function sweepBounds(i: Inputs): [number, number, number] {
 function gridOf(i: Inputs, shop: Shop, loC: number, hiC: number, stepC: number): Row[] {
   const rows: Row[] = []
   const flat = shop.fixed + i.daily_ad_spend
-  const combined = shop.combinedBase
-  const power = -i.price_elasticity
   for (let c = loC; c <= hiC; c += stepC) {
     const price = c / 100
-    const demand = combined <= 0 ? 0 : Math.max(0, round(combined * (price / i.baseline_price) ** power, 0))
+    const demand = shop.demandAt(price)
     const workers = Math.ceil(demand / i.capacity_per_worker) || 1
     rows.push({ price, workers, raw: (price - i.unit_cost) * demand - workers * shop.shift - flat })
   }
   if (!rows.length || rows[rows.length - 1].price < hiC / 100) {
     const price = hiC / 100
-    const demand = combined <= 0 ? 0 : Math.max(0, round(combined * (price / i.baseline_price) ** power, 0))
+    const demand = shop.demandAt(price)
     const workers = Math.ceil(demand / i.capacity_per_worker) || 1
     rows.push({ price, workers, raw: (price - i.unit_cost) * demand - workers * shop.shift - flat })
   }
@@ -152,19 +155,77 @@ function cliffRows(grid: Row[]): number[] {
   return Array.from({ length: MAX_CLIFFS }, (_, k) => rows[round((k * (rows.length - 1)) / (MAX_CLIFFS - 1), 0)])
 }
 
-const cliffsOf = (shop: Shop, grid: Row[]): LaborCliff[] => cliffRows(grid).map(n => ({
-  price: grid[n].price, workers_below: grid[n - 1].workers, workers_above: grid[n].workers,
-  profit_jump: round(shop.at(grid[n].price).net - shop.at(grid[n - 1].price).net, 2),
-}))
+const cliffsOf = (shop: Shop, grid: Row[]): LaborCliff[] => cliffRows(grid).map(n => {
+  let low = Math.round(grid[n - 1].price * 100) + 1, high = Math.round(grid[n].price * 100)
+  const initial = grid[n - 1].workers
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2)
+    if (shop.at(mid / 100).workers < initial) high = mid
+    else low = mid + 1
+  }
+  const before = shop.at((low - 1) / 100), after = shop.at(low / 100)
+  return { price: low / 100, workers_below: before.workers, workers_above: after.workers,
+    profit_jump: round(after.net - before.net, 2) }
+})
 
 function curveOf(shop: Shop, grid: Row[], current: number, optimal: number): CurvePoint[] {
   const stride = Math.ceil(grid.length / MAX_CURVE_POINTS) || 1
   const prices = new Set([current, optimal, ...grid.filter((_, n) => n % stride === 0).map(r => r.price), ...grid.slice(-1).map(r => r.price)])
-  for (const n of cliffRows(grid)) prices.add(grid[n - 1].price).add(grid[n].price)
+  for (const cliff of cliffsOf(shop, grid)) prices.add(cliff.price).add((Math.round(cliff.price * 100) - 1) / 100)
   return [...prices].sort((a, b) => a - b).map(price => {
     const d = shop.at(price)
     return { price, demand: d.demand, workers: d.workers, revenue: d.revenue, total_cost: round(d.cost, 2), net_profit: d.net }
   })
+}
+
+/** Exact cent search using monotonic integer-demand runs; matches backend _best. */
+function bestAtCent(shop: Shop, lo: number, hi: number, current: number): [number, number] {
+  let bestPrice = current, bestProfit = shop.at(current).net, c = lo
+  while (c <= hi) {
+    const demand = shop.demandAt(c / 100)
+    let end = c, jump = 1
+    while (end < hi) {
+      const probe = Math.min(hi, c + jump)
+      if (shop.demandAt(probe / 100) !== demand) {
+        let left = end + 1, right = probe - 1
+        while (left <= right) {
+          const mid = Math.floor((left + right) / 2)
+          if (shop.demandAt(mid / 100) === demand) { end = mid; left = mid + 1 }
+          else right = mid - 1
+        }
+        break
+      }
+      end = probe
+      jump *= 2
+    }
+    const profit = shop.at(end / 100).net
+    if (profit > bestProfit) {
+      let left = c, right = end
+      while (left < right) {
+        const mid = Math.floor((left + right) / 2)
+        if (shop.at(mid / 100).net >= profit) right = mid
+        else left = mid + 1
+      }
+      bestPrice = left / 100; bestProfit = profit
+    }
+    c = end + 1
+  }
+  return [bestPrice, bestProfit]
+}
+
+// Exact decimal ratios avoid a spurious extra sale at whole-unit thresholds.
+function breakEvenSales(i: Inputs, workers: number) {
+  const values = [i.monthly_rent,i.hourly_wage,i.shift_hours,i.daily_ad_spend,i.avg_price,i.unit_cost]
+  const parts = values.map(v=>{
+    const [m,e] = String(v).split('e')
+    return {n:BigInt(m.replace('.','')),places:(m.split('.')[1]?.length ?? 0)-Number(e ?? 0)}
+  })
+  const digits = Math.max(0,...parts.map(p=>p.places))
+  const scale = 10n ** BigInt(digits)
+  const [rent,wage,hours,ads,price,cost] = parts.map(p=>p.n*10n**BigInt(digits-p.places))
+  const top = rent*scale+30n*(BigInt(workers)*wage*hours+ads*scale)
+  const bottom = 30n*(price-cost)*scale
+  return Number((top+bottom-1n)/bottom)
 }
 
 export function simulate(i: Inputs): Simulation {
@@ -173,31 +234,20 @@ export function simulate(i: Inputs): Simulation {
   const labor = workers * shop.shift, margin = price - i.unit_cost
   const utilization = round(demand / (workers * i.capacity_per_worker), 2)
   // Return null when selling at or below unit cost
-  const breakEven: number | null = margin <= 0 ? null : Math.ceil((shop.fixed + labor + i.daily_ad_spend) / margin)
+  const breakEven: number | null = margin <= 0 ? null : breakEvenSales(i, workers)
 
   const [loC, hiC, stepC] = sweepBounds(i)
   const grid = gridOf(i, shop, loC, hiC, stepC)
-  let bestPrice = price, bestProfit = net
-  const close = grid.reduce((m, r) => Math.max(m, r.raw), grid.length ? -Infinity : net) - 0.03
-  for (const r of grid) {
-    if (r.raw < close) continue
-    const profit = shop.at(r.price).net
-    if (profit > bestProfit) { bestPrice = r.price; bestProfit = profit }
-  }
-  const atLimit = grid.length > 0 && bestPrice === grid[grid.length - 1].price && bestPrice !== price
-
-  // The best price within 10% of today's: a step an owner can actually try.
-  const lo = Math.ceil((price * 90) / stepC) * stepC, hi = Math.trunc(price * 110 + 1e-9)
-  let testPrice = price, testProfit = net
-  for (let c = Math.max(lo, PRICE_STEP_CENTS); c <= hi; c += stepC) {
-    const profit = shop.at(c / 100).net
-    if (profit > testProfit) { testPrice = c / 100; testProfit = profit }
-  }
+  const [bestPrice, bestProfit] = bestAtCent(shop, loC, hiC, price)
+  const atLimit = bestPrice === hiC / 100
+  const lo = Math.ceil(price * 90 - 1e-9), hi = Math.min(LIMITS.avg_price[1] * 100, Math.trunc(price * 110 + 1e-9))
+  const [testPrice, testProfit] = bestAtCent(shop, Math.max(lo, 1), hi, price)
 
   const warnings: Warning[] = []
   if (margin <= 0) warnings.push('price_below_unit_cost')
   else if (breakEven !== null && breakEven > workers * i.capacity_per_worker) warnings.push('break_even_above_team_capacity')
   if (atLimit) warnings.push('optimal_price_at_search_limit')
+  if (shop.rawDemand(Math.min(price, loC / 100, Math.max(lo, 1) / 100)) > MAX_MODELED_DEMAND) warnings.push('demand_projection_capped')
 
   return {
     daily_fixed_cost: round(shop.fixed, 2),
@@ -230,7 +280,11 @@ export function summary({ labor_cliffs: _l, curve_points: _c, ...metrics }: Simu
 
 /** Plan B minus Plan A. */
 export function compare(a: Inputs, b: Inputs): Comparison {
-  const ra = summary(simulate(a)), rb = summary(simulate(b))
+  return compareResults(simulate(a), simulate(b))
+}
+
+export function compareResults(a: Simulation, b: Simulation): Comparison {
+  const ra = summary(a), rb = summary(b)
   return {
     plan_a: ra,
     plan_b: rb,
@@ -254,6 +308,7 @@ export function outcome(i: Inputs, demand?: number): Outcome {
     const d = shop.at(i.avg_price)
     return { demand: d.demand, workers: d.workers, net_daily_profit: d.net }
   }
+  demand = Math.min(MAX_MODELED_DEMAND, Math.max(0, demand))
   const workers = Math.max(1, Math.ceil(demand / i.capacity_per_worker))
   return { demand, workers, net_daily_profit: round(round(i.avg_price * demand, 2) - (shop.fixed + workers * shop.shift + demand * i.unit_cost + i.daily_ad_spend), 2) }
 }

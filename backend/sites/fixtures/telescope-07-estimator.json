@@ -1,0 +1,63 @@
+{
+  "kind": "edit",
+  "assumptions": [
+    "Every amount is one you gave in your message.",
+    "The wording around the amounts is suggested copy."
+  ],
+  "operations": [
+    {
+      "op": "insertSection",
+      "page": "home",
+      "after": "services",
+      "section": {
+        "id": "estimate",
+        "kind": "estimator",
+        "heading": "Estimate a repair",
+        "currency": "usd",
+        "body": "Choose the main job and anything extra. The total updates as you choose.",
+        "groups": [
+          {
+            "id": "job",
+            "title": "Main job",
+            "mode": "one",
+            "options": [
+              {
+                "id": "job_optics",
+                "title": "Optics cleaning",
+                "amount": 40
+              },
+              {
+                "id": "job_collimation",
+                "title": "Collimation",
+                "amount": 60
+              },
+              {
+                "id": "job_mounts",
+                "title": "Mounts and tripods",
+                "amount": 85
+              }
+            ]
+          },
+          {
+            "id": "extras",
+            "title": "Extras",
+            "mode": "any",
+            "options": [
+              {
+                "id": "out_of_town",
+                "title": "A visit outside town",
+                "amount": 15
+              }
+            ]
+          }
+        ],
+        "total": "Estimated total",
+        "note": "This is an estimate. Describe the telescope to confirm it.",
+        "link": {
+          "label": "See how a visit works",
+          "target": "visit"
+        }
+      }
+    }
+  ]
+}

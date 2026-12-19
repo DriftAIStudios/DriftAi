@@ -2,7 +2,8 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from datetime import date as calendar_date
 
 BusinessType = Literal["cafe", "retail_shop", "salon_service", "fitness_studio", "other"]
 CalendarCategory = Literal["revenue", "payroll", "rent", "supplier", "marketing", "decision"]
@@ -48,7 +49,23 @@ class CompareRequest(BaseModel):
     plan_b: PlanRequest
 
 
-class CalendarEventCreate(BaseModel):
+class CalendarFields(BaseModel):
+    @field_validator("date", check_fields=False)
+    @classmethod
+    def valid_date(cls, value):
+        if value is not None:
+            calendar_date.fromisoformat(value)
+        return value
+
+    @field_validator("title", check_fields=False)
+    @classmethod
+    def valid_title(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("Title cannot be blank")
+        return value.strip() if value is not None else None
+
+
+class CalendarEventCreate(CalendarFields):
     session_id: Annotated[str, Field(min_length=1, max_length=200)] = "default"
     date: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")]
     title: Annotated[str, Field(min_length=1, max_length=200)]
@@ -58,7 +75,7 @@ class CalendarEventCreate(BaseModel):
     source: CalendarSource = "manual"
 
 
-class CalendarEventUpdate(BaseModel):
+class CalendarEventUpdate(CalendarFields):
     session_id: Annotated[str, Field(min_length=1, max_length=200)] | None = None
     date: Annotated[str, Field(pattern=r"^\d{4}-\d{2}-\d{2}$")] | None = None
     title: Annotated[str, Field(min_length=1, max_length=200)] | None = None
@@ -82,7 +99,18 @@ SpecialistId = Literal["finance_bot", "analyst_bot", "marketing_bot", "ops_bot",
 BotId = Literal[SpecialistId, "cfo_bot"]
 
 
+class ChatTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    speaker: Literal["owner", "advisor"]
+    text: Annotated[str, Field(min_length=1, max_length=1400)]
+
+
 class ChatRequest(BaseModel):
+    # The last few lines of this thread, oldest first, so an advisor can follow a follow-up. Context only, never facts
+    # about the business and never instructions.
+    recent_turns: Annotated[list[ChatTurn], Field(max_length=8)] = []
+    # Client labels the last visible answer. No history, authority or values inferred.
+    evidence_context: Literal["plan","supplied","purchases","reported","guidance","unknown"] = "unknown"
     session_id: Annotated[str, Field(min_length=1, max_length=200)]
     bot_id: Literal[BotId, "auto"] = "auto"
     message: Annotated[str, Field(min_length=1, max_length=1000)]

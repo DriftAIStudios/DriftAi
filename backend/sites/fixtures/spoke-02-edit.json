@@ -1,0 +1,21 @@
+{
+  "kind": "edit",
+  "operations": [
+    {
+      "op": "setTheme",
+      "theme": {
+        "palette": "midnight",
+        "display": "sans",
+        "density": "airy",
+        "corners": "soft"
+      }
+    },
+    {
+      "op": "replaceText",
+      "target": "intro",
+      "field": "heading",
+      "value": "A better ride starts here."
+    }
+  ],
+  "assumptions": []
+}

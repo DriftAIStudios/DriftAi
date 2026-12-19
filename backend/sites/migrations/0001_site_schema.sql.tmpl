@@ -1,0 +1,197 @@
+-- Drift website service, migration 0001. Additive only: it creates site_* objects and touches nothing else.
+-- FOR REVIEW. Do not run against an existing database without the owner's preservation procedure.
+-- Tokens: {{ts}} timestamp, {{json}} JSON document, {{bytes}} binary, {{bool}} boolean.
+-- Lines starting with "--@pg " or "--@sqlite " apply to that engine only.
+--@pg CREATE SCHEMA IF NOT EXISTS site;
+--@pg SET search_path TO site;
+
+CREATE TABLE site_schema_version (
+  version INTEGER PRIMARY KEY,
+  applied_at {{ts}} NOT NULL
+);
+
+CREATE TABLE site_workspaces (
+  workspace_id TEXT PRIMARY KEY,
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active','revoked')),
+  created_at {{ts}} NOT NULL,
+  UNIQUE (issuer, subject)
+);
+
+CREATE TABLE site_members (
+  workspace_id TEXT NOT NULL REFERENCES site_workspaces(workspace_id),
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('owner')),
+  status TEXT NOT NULL CHECK (status IN ('active','revoked')),
+  created_at {{ts}} NOT NULL,
+  PRIMARY KEY (workspace_id, issuer, subject)
+);
+CREATE UNIQUE INDEX site_members_one_owner ON site_members (workspace_id) WHERE role = 'owner' AND status = 'active';
+CREATE INDEX site_members_principal ON site_members (issuer, subject);
+
+CREATE TABLE site_projects (
+  project_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES site_workspaces(workspace_id),
+  display_name TEXT NOT NULL CHECK (length(display_name) <= 80),
+  head_version TEXT,
+  revision INTEGER NOT NULL DEFAULT 0 CHECK (revision >= 0),
+  consent_version TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active','deleted')),
+  retention_until {{ts}} NOT NULL,
+  deleted_at {{ts}},
+  purge_after {{ts}},
+  created_at {{ts}} NOT NULL,
+  updated_at {{ts}} NOT NULL,
+  UNIQUE (workspace_id, project_id)
+--@sqlite   , FOREIGN KEY (project_id, head_version) REFERENCES site_versions(project_id, version_id) DEFERRABLE INITIALLY DEFERRED
+);
+
+CREATE TABLE site_artifacts (
+  artifact_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES site_workspaces(workspace_id),
+  project_id TEXT NOT NULL REFERENCES site_projects(project_id),
+  body {{bytes}} NOT NULL,
+  sha256 TEXT NOT NULL CHECK (length(sha256) = 64),
+  byte_count INTEGER NOT NULL CHECK (byte_count > 0),
+  mime TEXT NOT NULL,
+  report {{json}} NOT NULL,
+  created_at {{ts}} NOT NULL
+);
+
+CREATE TABLE site_messages (
+  message_id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES site_projects(project_id),
+  seq INTEGER NOT NULL,
+  client_message_id TEXT,
+  actor TEXT NOT NULL CHECK (actor IN ('user','assistant','system')),
+  kind TEXT NOT NULL CHECK (kind IN ('message','literal_edit','reply','answer','clarify','unsupported','failure','notice')),
+  body TEXT NOT NULL CHECK (length(body) <= 4000),
+  reply_to TEXT,
+  selected_node TEXT,
+  origin TEXT CHECK (origin IN ('fixture','provider','direct_edit','restore','system')),
+  base_version TEXT,
+  result_version TEXT,
+  job_id TEXT,
+  detail {{json}},
+  created_at {{ts}} NOT NULL,
+  UNIQUE (project_id, seq),
+  UNIQUE (project_id, client_message_id)
+);
+
+CREATE TABLE site_jobs (
+  job_id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES site_workspaces(workspace_id),
+  project_id TEXT NOT NULL REFERENCES site_projects(project_id),
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  message_id TEXT NOT NULL REFERENCES site_messages(message_id),
+  kind TEXT NOT NULL CHECK (kind IN ('message','literal_edit')),
+  payload {{json}} NOT NULL,
+  base_version TEXT,
+  expected_revision INTEGER NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('queued','planning','rendering','validating','ready','answered','needs_input',
+    'unsupported','failed','cancelled','conflict','retry_wait','cancel_requested')),
+  active {{bool}} NOT NULL,
+  claims INTEGER NOT NULL DEFAULT 0,
+  provider_attempts INTEGER NOT NULL DEFAULT 0,
+  lease_owner TEXT,
+  lease_expires {{ts}},
+  fence INTEGER NOT NULL DEFAULT 0,
+  next_run_at {{ts}} NOT NULL,
+  deadline {{ts}} NOT NULL,
+  origin TEXT CHECK (origin IN ('fixture','provider','direct_edit','restore','system')),
+  result_version TEXT,
+  outcome {{json}},
+  error_code TEXT,
+  last_seq INTEGER NOT NULL DEFAULT 0,
+  created_at {{ts}} NOT NULL,
+  updated_at {{ts}} NOT NULL
+);
+-- One writer per project, enforced by the database.
+CREATE UNIQUE INDEX site_jobs_one_active ON site_jobs (project_id) WHERE active;
+CREATE INDEX site_jobs_due ON site_jobs (next_run_at) WHERE active;
+
+CREATE TABLE site_events (
+  job_id TEXT NOT NULL REFERENCES site_jobs(job_id),
+  seq INTEGER NOT NULL CHECK (seq > 0),
+  stage TEXT NOT NULL,
+  label TEXT NOT NULL CHECK (length(label) <= 120),
+  attempt INTEGER NOT NULL,
+  created_at {{ts}} NOT NULL,
+  PRIMARY KEY (job_id, seq)
+);
+
+CREATE TABLE site_versions (
+  version_id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES site_projects(project_id),
+  number INTEGER NOT NULL CHECK (number > 0),
+  parent_version TEXT,
+  restored_from TEXT,
+  job_id TEXT UNIQUE REFERENCES site_jobs(job_id),
+  origin TEXT NOT NULL CHECK (origin IN ('fixture','provider','direct_edit','restore','system')),
+  schema_version INTEGER NOT NULL,
+  renderer_version TEXT NOT NULL,
+  document {{json}} NOT NULL,
+  diff {{json}} NOT NULL,
+  constraints {{json}} NOT NULL,
+  assumptions {{json}} NOT NULL,
+  artifact_id TEXT NOT NULL REFERENCES site_artifacts(artifact_id),
+  created_at {{ts}} NOT NULL,
+  UNIQUE (project_id, version_id),
+  UNIQUE (project_id, number)
+);
+--@pg ALTER TABLE site_projects ADD CONSTRAINT site_projects_head_fk FOREIGN KEY (project_id, head_version)
+--@pg   REFERENCES site_versions(project_id, version_id) DEFERRABLE INITIALLY DEFERRED;
+
+CREATE TABLE site_sources (
+  project_id TEXT NOT NULL REFERENCES site_projects(project_id),
+  version_id TEXT NOT NULL REFERENCES site_versions(version_id),
+  node_id TEXT NOT NULL,
+  field TEXT NOT NULL,
+  source_type TEXT NOT NULL CHECK (source_type IN ('user_message','suggested')),
+  reference TEXT,
+  scope TEXT NOT NULL,
+  confidence TEXT NOT NULL CHECK (confidence IN ('supplied','suggested')),
+  PRIMARY KEY (version_id, node_id, field)
+);
+
+CREATE TABLE site_usage (
+  job_id TEXT NOT NULL REFERENCES site_jobs(job_id),
+  attempt INTEGER NOT NULL CHECK (attempt >= 0),
+  workspace_id TEXT NOT NULL REFERENCES site_workspaces(workspace_id),
+  usage_day TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('reserved','released','dispatched','settled','reconcile')),
+  reserved_micros INTEGER NOT NULL DEFAULT 0,
+  cost_micros INTEGER NOT NULL DEFAULT 0,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  provider_request_id TEXT,
+  created_at {{ts}} NOT NULL,
+  updated_at {{ts}} NOT NULL,
+  PRIMARY KEY (job_id, attempt)
+);
+CREATE INDEX site_usage_day ON site_usage (usage_day, workspace_id);
+
+CREATE TABLE site_idempotency (
+  issuer TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  route TEXT NOT NULL,
+  scope TEXT NOT NULL,
+  idem_key TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  status_code INTEGER NOT NULL,
+  response {{json}} NOT NULL,
+  created_at {{ts}} NOT NULL,
+  PRIMARY KEY (issuer, subject, route, scope, idem_key)
+);
+
+CREATE TABLE site_worker_heartbeat (
+  worker_id TEXT PRIMARY KEY,
+  last_seen {{ts}} NOT NULL,
+  last_success {{ts}}
+);
+
+-- site_approvals and site_publications are deliberately absent. Publication is a later, separately approved flow.
+INSERT INTO site_schema_version (version, applied_at) VALUES (1, CURRENT_TIMESTAMP);

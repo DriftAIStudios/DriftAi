@@ -1,27 +1,35 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Drift</title>
-    <meta name="description" content="See what a price, staffing or ad change does to your profit, and ask eight specialist bots about it." />
+    <title>DriftAI — Website templates and business planning</title>
+    <meta property="og:title" content="DriftAI — Website templates and business planning" />
+    <meta property="og:description" content="Try a fictional website template in chat, preview your changes and export HTML." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="description" content="Describe a site, edit a local template in chat and export a standalone HTML file. No account needed." />
     <script>
+      // Apply only an explicit choice before the app or stylesheet loads.
       try {
-        var t = localStorage.getItem('drift-theme');
-        if (t === 'light' || t === 'dark') {
-          document.documentElement.dataset.theme = t;
-        } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+        if (localStorage.getItem('drift-theme') === 'light') {
           document.documentElement.dataset.theme = 'light';
-        } else {
-          document.documentElement.dataset.theme = 'dark';
         }
-      } catch (e) {}
+      } catch { /* Storage may be blocked. Keep the dark default. */ }
     </script>
+    <style>
+      html { color-scheme: dark; }
+      html[data-theme="light"] { color-scheme: light; }
+    </style>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <link rel="canonical" href="https://driftai.pages.dev/" />
+    <meta property="og:url" content="https://driftai.pages.dev/" />
+    <meta property="og:site_name" content="DriftAI" />
+    <meta name="robots" content="index, follow" />
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><main style="max-width:760px;margin:12vh auto;padding:24px;font-family:system-ui,sans-serif"><h1>DriftAI — Website templates and business planning</h1><p>Loading Drift…</p><noscript><p>Enable JavaScript to edit a website template and sign in.</p></noscript></main></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,0 +1,17 @@
+:root{--transit-top:#080e26}
+:root[data-theme=light]{--transit-top:#cfdfff}
+#root .drift-home .home-nav{background:color-mix(in srgb,var(--transit-top),transparent 3%)}
+.transit,.transit canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.transit{z-index:-1;overflow:hidden;background:linear-gradient(var(--transit-top),var(--dawn))}
+#root .home-main .launch .signal-control{position:absolute;right:var(--pad);top:22px;display:grid;place-items:center;border:1px solid var(--rim);border-radius:50%;width:44px;height:44px;color:var(--ink);background:var(--glass)}
+#root .home-main .launch .signal-control:hover{background:var(--panel)}
+@media(max-width:720px){#root .home-main .launch .signal-control{right:12px;top:14px}}
+/* Preserve a clear text column as the heading switches between one and two lines. */
+@media(min-width:500px) and (max-width:840px){
+ #root [data-layout=orbit] .welcome h1{max-width:76vw;margin-inline:auto}
+}
+#root .home-nav .home-primary,#root .launch .home-primary{transition:box-shadow .18s}
+@media(prefers-reduced-motion:no-preference){
+ #root .launch .home-intro :is(h1,.home-lead,.home-cta){animation-name:transit-settle;animation-duration:.52s}
+}
+@keyframes transit-settle{from{translate:0 7px}to{translate:0 0}}

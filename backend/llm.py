@@ -16,7 +16,9 @@ T = TypeVar("T", bound=BaseModel)
 
 
 class LlmProblem(Exception):
-    pass
+    def __init__(self, message, reason="unspecified"):
+        super().__init__(message)
+        self.reason = reason if reason in {"configuration", "incomplete", "validation", "budget"} else "unspecified"
 
 
 def provider() -> str | None:
@@ -47,11 +49,11 @@ def reserve(n: int) -> bool:
 async def ask(system: str, user: str, shape: type[T]) -> T:
     name = provider()
     if name not in ("anthropic", "openai", "gemini"):
-        raise LlmProblem(f"unknown LLM_PROVIDER {name!r}")
+        raise LlmProblem(f"unknown LLM_PROVIDER {name!r}", "configuration")
     async with asyncio.timeout(TIMEOUT):  # retries included
         answer = await (_anthropic(system, user, shape) if name == "anthropic" else _openai_style(system, user, shape, name))
     if answer is None:
-        raise LlmProblem("the LLM did not finish its answer")
+        raise LlmProblem("the LLM did not finish its answer", "incomplete")
     return answer
 
 
@@ -79,7 +81,7 @@ async def _openai_style(system: str, user: str, shape: type[T], name: str) -> T 
 
     model = os.environ.get("LLM_MODEL")
     if not model:
-        raise LlmProblem(f"LLM_MODEL must be set for {name}")
+        raise LlmProblem(f"LLM_MODEL must be set for {name}", "configuration")
     extra = {"base_url": GEMINI_URL, "api_key": os.environ.get("GEMINI_API_KEY", "")} if name == "gemini" else {}
     async with openai.AsyncOpenAI(timeout=TIMEOUT, max_retries=1, **extra) as client:
         done = await client.chat.completions.parse(

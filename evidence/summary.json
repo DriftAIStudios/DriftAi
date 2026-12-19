@@ -1,0 +1,125 @@
+{
+ "date": "2026-12-19",
+ "branch": "site-builder-local",
+ "baseline_commit": "627f12b",
+ "provisional": "built on reference/Flare/backend (historical); reconcile with the real checkout before release",
+ "live_site": "unchanged; nothing here was deployed. The live advisors answer from the model only once the owner sets a provider key on the server and deploys this branch",
+ "status": {
+  "local_templates": "verified_unchanged",
+  "fixture_builder": "verified_locally_renderer_drift_static_4",
+  "durable_saving": "verified_locally_sqlite_and_disposable_postgres",
+  "real_ai_provider": "untested_live_fake_transport_only",
+  "publishing": "not_built_no_route_direct_instruction_refused",
+  "react_builder_ui": "unverified_in_real_build_syntax_and_standin_typecheck_only",
+  "google_session_in_site_router": "untested",
+  "advisor_model_replies": "verified_with_stand_in_model_only_no_live_call",
+  "advisor_conversation_memory": "verified_locally",
+  "build_screen_then_live_preview": "verified_in_local_demo_page_chromium; react_component_unverified_in_real_build",
+  "site_design_range": "verified_locally_13_palettes_12_artworks_every_theme_and_hero_layout_rendered_and_checked",
+  "photo_uploads": "verified_locally_stand_in_model_only; react_tray_unverified_in_real_build; postgres_migration_0002_not_run"
+ },
+ "acceptance": {
+  "unfamiliar_business_compound_edit_context_exact_text": "pass_fixture_only",
+  "recovery_stop_retry": "pass",
+  "authorization": "pass",
+  "model_and_storage": "pass_fake_transport_and_local_databases",
+  "browser": "partial_chromium_desktop_and_390px_only",
+  "regression": "pass_except_tests_needing_missing_httpx2",
+  "provider_proof": "not_done_needs_separate_approval"
+ },
+ "tests": {
+  "backend_sites": {
+   "file": "test-results/backend-sites.junit.xml",
+   "tests": 290,
+   "failures": 0,
+   "errors": 0,
+   "skipped": 0,
+   "sqlite": 257,
+   "provider_adapter_fake_transport": 26,
+   "postgres": 7,
+   "new_design_tests": 27,
+   "working_parts_tests": 56,
+   "photo_tests": 62
+  },
+  "backend_legacy_other": {
+   "file": "test-results/backend-legacy-other.junit.xml",
+   "tests": 260,
+   "failures": 1,
+   "errors": 0,
+   "reason": "test_calendar_security.py::test_guest_cannot_trigger_paid_llm imports tests/test_api.py, which needs httpx2 (not installed); not caused by this work",
+   "new_advisor_conversation_tests": 25
+  },
+  "backend_legacy_test_api": {
+   "file": "test-results/backend-legacy-test_api.junit.xml",
+   "tests": 1,
+   "errors": 1,
+   "reason": "tests/test_api.py imports httpx2, which is not installed; unchanged by this work"
+  },
+  "frontend": {
+   "file": "test-results/frontend.junit.xml",
+   "tests": 65,
+   "failures": 0,
+   "new": 39,
+   "existing": 26,
+   "photo_tests": 12
+  },
+  "contracts": {
+   "file": "test-results/contracts.txt",
+   "result": "PASS"
+  },
+  "typecheck": "client.ts, conversation.ts, photo.ts, photoText.ts, useSiteConversation.ts, PhotoTray.tsx, SiteBuilder.tsx, SiteBoundary.tsx: 0 errors in strict mode (implicit-any off for JSX event handlers) against stand-in React types (TypeScript 6.0.3 already on the machine); not a substitute for tsc with the real types",
+  "not_run": [
+   "any live model call (advisors or builder)",
+   "scripts/advisors_live_check.py and scripts/site_live_smoke.py (owner-run, need a key and the anthropic package)",
+   "tsc --noEmit with real React types",
+   "vite build",
+   "WebKit",
+   "768 / 1440 px",
+   "keyboard-only and screen-reader passes",
+   "a real model placing photos",
+   "migration 0002 on PostgreSQL",
+   "photo upload in WebKit or Firefox"
+  ]
+ },
+ "browser_demo": {
+  "transcript": "demo-transcript.md",
+  "screenshots": "screenshots/",
+  "screenshot_count": 25,
+  "export_sha256_matches_preview": true,
+  "renderer_version": "drift-static-4",
+  "sample_sites": "scripts/site_gallery.py renders five hand-written sample documents; screenshots 14-17 and 19-20; no horizontal overflow at 320 px (first four) and 375 px (bakery)",
+  "note": "screenshots 01-11 show pages from the first renderer (drift-static-1); stored versions keep the bytes they were built with",
+  "photo_uploads": "screenshots 21-25: first page opens with the uploaded photo, gallery from two uploads, direct placement with no model call, 375 px width, refusal of a 16 px picture"
+ },
+ "external_actions": {
+  "deployed": false,
+  "credentials_used": false,
+  "money_spent": false,
+  "existing_database_touched": false,
+  "published": false,
+  "software_installed": false
+ },
+ "advisors": {
+  "what_changed": "open questions, follow-ups with history and what-about questions now reach the model for a signed-in owner; the last six chat lines are sent (eight accepted), redacted; every advisor keeps its own role prompt",
+  "unchanged": "guests and servers without a provider key get the rule-based answers; greetings, off-topic and what-if calculations never call the model; every model reply is still checked for invented numbers and action claims",
+  "live_check": "scripts/advisors_live_check.py (prints worst-case cost, sends nothing without --confirm-spend); not run",
+  "unverified": "the exact anthropic SDK call in backend/llm.py has not been executed here: the anthropic package is not installed and no key was used"
+ },
+ "photos": {
+  "limits": {
+   "per_draft": 8,
+   "stored_per_draft": 24,
+   "bytes_each": 409600,
+   "side_px": [
+    32,
+    4096
+   ],
+   "description_chars": 120
+  },
+  "stored_as": "JPEG, rewritten on the server so only picture data is kept; one row per photo in site_photos (migration 0002)",
+  "on_page": "embedded as data: images; img-src data: is added to the page's content rule only when a photo is shown",
+  "model_sees": "photo ids, descriptions and shapes; never image bytes",
+  "direct_placement": "no model call, zero spend reserved",
+  "owner_decision": "consent wording now mentions photos while CONSENT_VERSION stays 2026-12"
+ }
+}

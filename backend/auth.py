@@ -64,8 +64,10 @@ def verify_google_token(token: str) -> dict[str, Any]:
             google_requests.Request(),
             cid,
         )
-    except Exception as exc:  # google-auth raises ValueError / GoogleAuthError
-        raise AuthInvalidTokenError(f"Invalid Google ID token: {exc}") from exc
+    except ValueError as exc:
+        raise AuthInvalidTokenError("Invalid or expired Google ID token") from exc
+    except Exception as exc:
+        raise AuthNotConfiguredError("Google verification temporarily unavailable") from exc
 
     issuer = info.get("iss")
     if issuer not in _ALLOWED_ISSUERS:

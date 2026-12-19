@@ -2,10 +2,12 @@
  * The eight-bot board in the browser, used when there is no server. No AI here: each bot judges its own numbers with plain rules.
  * It mirrors the rules half of backend/bots.py. backend/tests/test_frontend_parity.py checks that they agree word for word.
  */
+import { supplied, type Evidence } from './supplied.ts'
 import { LIMITS, bestAdSpend, outcome, round, simulate, summary, type Outcome } from './fallbackEngine.ts'
 import type { Bot, BotId, ChatReply, Inputs, Memo, Metrics, Opinion, QuickAction, SpecialistId, Status, Verdict } from './types.ts'
 
 const usd = (x: number) => `${x < 0 ? '-' : ''}$${round(Math.abs(x), 2).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`
+const CAP_WARNING = "The modeled price range reaches the demand projection limit. Review the baseline demand, price and elasticity before relying on profit estimates or making changes."
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 const nearest5c = (x: number) => round(round(x * 20) / 20, 2)
 
@@ -36,7 +38,40 @@ const KEYWORDS: Record<BotId, string> = {
 }
 
 /** The bot whose words come up most. A tie goes to whichever topic is raised first, and no match goes to the CFO. */
+const INTENTS = {
+    "retention": "\\b(retention|retain(?:ing)? (?:my |our |more )?(?:customers|clients)|churn|loyalty|repeat (?:business|visits?|buyers?|purchases?|customers?)|come back|coming back|return visits?|win back|returning customers?)\\b",
+    "locked": "\\b(?:(?:without|no|avoid|keep|hold|same|unchanged|fixed|do not|don.t|can.t|cannot|won.t|leave|not (?:to )?(?:change|touch))\\b[^.!?]{0,46}\\b(?:prices?|pricing|rates?|discounts?)\\b|(?:prices?|pricing|rates?)\\b[^.!?]{0,28}\\b(?:fixed|unchanged|same|constant|stay|off limits|as is|can.t change))",
+    "measure": "\\b(measure|track|calculate|rate|metric|know if|working|success|compare)\\b",
+    "external": "\\b(send|email|contact|publish|order|book|refund|text)\\b.{0,40}\\b(customers?|clients?|supplier|campaign|email|message|them|refund|inventory|staff)\\b",
+    "records": "\\b(yesterday|last (?:week|month|quarter|year)|actual (?:sales|revenue|profit)|bank balance|transaction history|customer records)\\b"
+}
+const RETENTION = {
+    "finance_bot": "Track the extra time and supply cost per returning customer. Compare it with contribution per repeat sale before expanding the test.",
+    "cx_bot": "Ask departing customers what made their visit difficult. Test one fix, such as a clearer pickup handoff, on comparable shifts.",
+    "analyst_bot": "Group first-time visitors by week and compare equal return windows. Exclude groups that have not had the full window.",
+    "marketing_bot": "Try a useful care tip after purchase with opted-in customers. Keep a comparable group without the tip.",
+    "ops_bot": "Record waits by shift and test a faster handoff on comparable days. Track repeat visits separately.",
+    "risk_bot": "Limit the trial to one shift pattern and set a staff-time budget. Stop if complaints or wait times rise.",
+    "supply_chain_bot": "Record requested items that were unavailable and test a restock checklist. Compare repeat visits across similar days.",
+    "cfo_bot": "Choose one service change and a time budget. Compare the cost with repeat purchases before extending the trial."
+}
+const GUIDANCE = {
+    "external": "I cannot send messages, place orders or change external accounts. No action was taken. I can help you outline a manual review.",
+    "records": "I have no connected transaction history. Supply the period, sales and costs to compare actual results with your plan.",
+    "measure": "Divide first-time customers who return within 30 days by all first-time customers with a full 30 days of follow-up. Compare equivalent groups before and after the test. How many qualified and how many returned?",
+    "locked": "Keep prices fixed. Which constraint should we examine instead — staffing, unit costs or service quality? No changes have been made.",
+    "prefix": "Keep prices fixed. ",
+    "limit": " The plan has no repeat-visit data. This is a proposed test, with no measured lift."
+}
+const matches=(key:keyof typeof INTENTS,text:string)=>new RegExp(INTENTS[key],'i').test(text)
+export function guidance(id:BotId,message:string){
+  if(matches('external',message))return GUIDANCE.external
+  if(matches('records',message))return GUIDANCE.records
+  if(matches('retention',message))return (matches('locked',message)?GUIDANCE.prefix:'')+(matches('measure',message)?GUIDANCE.measure:RETENTION[id])+GUIDANCE.limit
+  if(matches('locked',message))return GUIDANCE.locked
+}
 export function route(message: string): BotId {
+  if(matches('retention',message))return 'cx_bot' 
   const text = message.toLowerCase()
   let best: { score: number; at: number; id: BotId } | undefined
   for (const { bot_id: id } of BOTS) {
@@ -82,7 +117,17 @@ class Case {
 type Judgement = [Status, string]
 
 const regularsLost = (c: Case) => round((1 - 1.1 ** -c.inputs.price_elasticity) * 100)
-const adReturn = (c: Case) => round((c.margin * c.inputs.ad_sensitivity) / (2 * Math.sqrt(c.inputs.daily_ad_spend)), 2)
+function adFacts(c: Case) {
+  const i = c.inputs, ads = i.daily_ad_spend
+  const factor = (i.avg_price / i.baseline_price) ** -i.price_elasticity
+  const base = i.baseline_daily_demand
+  const adBase = Math.min(3 * base, i.ad_sensitivity * Math.sqrt(ads))
+  const organic = Math.min(1_000_000, base * factor)
+  const combined = Math.min(1_000_000, (base + adBase) * factor)
+  const marginal = ads && adBase < 3 * base && combined < 1_000_000 ? c.margin * i.ad_sensitivity * factor / (2 * Math.sqrt(ads)) : 0
+  return { sales: round(combined - organic), marginal: round(marginal, 2) }
+}
+const adReturn = (c: Case) => adFacts(c).marginal
 
 function opsFacts(c: Case) {
   const { demand, workers_needed: n, worker_utilization } = c.r, cap = c.inputs.capacity_per_worker
@@ -103,7 +148,7 @@ function finance(c: Case): Judgement {
       + (test.daily_gain >= c.worthIt ? ` The ${usd(test.price)} test is worth ${usd(test.daily_gain)} a day.` : '')
     : c.reachableGap < c.worthIt
       ? `Your Drift Gap is ${usd(drift_gap)}, so there is almost nothing left to squeeze from price.`
-      : `Your Drift Gap is ${usd(drift_gap)} a day, and that is money you are leaving on the table.`
+      : `Your Drift Gap is ${usd(drift_gap)} a day, measured against ${usd(optimal_daily_profit)} at ${usd(optimal_price)} in the wider search.`
   return [c.net < 0 ? 'alert' : c.reachableGap > 0.05 * optimal_daily_profit ? 'watch' : 'good', `${first} ${second}`]
 }
 
@@ -134,7 +179,7 @@ function marketing(c: Case): Judgement {
     : 'No other budget earns enough more to notice.'
   if (!ads) return [worth ? 'watch' : 'good', `You are spending nothing on ads. ${advice}`]
   const back = adReturn(c), off = outcome({ ...c.inputs, daily_ad_spend: 0 }).net_daily_profit
-  const first = `Your ${usd(ads)} a day brings in about ${count(round(c.inputs.ad_sensitivity * Math.sqrt(ads)), 'sale')}, and the next ad dollar returns ${usd(back)}.`
+  const first = `Your ${usd(ads)} a day brings in about ${count(adFacts(c).sales, 'sale')}, and the next ad dollar is estimated to return ${usd(back)} before staffing and ad cost.`
   return [off - c.net >= c.worthIt ? 'alert' : back < 1 || worth ? 'watch' : 'good', `${first} ${advice}`]
 }
 
@@ -178,9 +223,9 @@ function cx(c: Case): Judgement {
   const up = round((i.avg_price / i.baseline_price - 1) * 100), lost = then ? -round((now / then - 1) * 100) : 0
   const first = up > 0
     ? `Your price is ${up}% above what regulars were used to, and the model has them going from ${then} to ${now} a day.`
-    : up < 0 ? `Your price is ${-up}% below what regulars were used to, so nobody feels squeezed.`
-      : 'Your price matches what regulars expect, so there is no sticker shock.'
-  const second = `The team is at ${busy}% of capacity, ${strained ? 'and that is when service gets slow and tempers get short.' : 'so there is time to treat people well.'}`
+    : up < 0 ? `Your price is ${-up}% below the usual price. Customer sentiment is unknown.`
+      : 'The entered price matches the usual price. Customer sentiment is unknown.'
+  const second = `The team is at ${busy}% of capacity, ${strained ? 'so check actual wait times at peak periods.' : 'based on modeled sales and entered capacity.'}`
   return [lost > 25 || (strained && lost > 10) ? 'alert' : strained || lost > 10 ? 'watch' : 'good', `${first} ${second}`]
 }
 
@@ -262,9 +307,55 @@ function cfoTake(c: Case): string {
   return `${worst.bot_id === 'finance_bot' ? '' : `${head} `}Listen to your ${worst.role} first. ${worst.take}`
 }
 
-export function chat(botId: BotId | 'auto', message: string, inputs: Inputs): ChatReply {
-  const id = botId === 'auto' ? route(message) : botId
-  const c = new Case(inputs), asked = whatIf(c, message), parts: string[] = []
+function directAnswer(c: Case, message: string, asked: Action | undefined): { reply: string; actions: Action[] } | undefined {
+  const text = message.toLowerCase().trim().replace(/\s+/g, ' ')
+  const answer = (reply: string, actions: Action[] = []) => ({ reply, actions })
+  const integer = (n: number) => n.toLocaleString('en-US')
+  if (/^(?:hi|hey|hello|good morning|good evening|thanks|thank you)[!. ]*$/.test(text))
+    return answer('Ask me about a price change, your costs, staffing, break-even, or a sales drop. I can calculate scenarios using your current business inputs.')
+  if (/^(?:why|how|what about that|can you explain|tell me more|what about this)[?!. ]*$/.test(text))
+    return answer('Which result would you like me to explain? Ask about daily profit, demand, break-even, staffing, or a specific price or cost change.')
+  const volume = /\b(?:sales|demand|customers|volume)\b.*?\b(?:drop\w*|fall\w*|declin\w*|decreas\w*|ris\w*|increas\w*|grow\w*)\b.*?(\d+(?:\.\d+)?)\s*%/.exec(text)
+  if (volume) {
+    const percent = Number(volume[1]), down = /\b(?:drop\w*|fall\w*|declin\w*|decreas\w*)\b/.test(text)
+    if (percent > 100 || percent < 1) return answer('Enter a sales change between 1% and 100% so I can calculate a meaningful demand scenario.')
+    const demand = round(c.r.demand * (1 + (down ? -percent : percent) / 100))
+    const simulated = outcome(c.inputs, demand), delta = round(simulated.net_daily_profit - c.net, 2)
+    return answer(`A ${percent}% ${down ? 'drop' : 'rise'} in modeled sales changes daily volume from ${integer(c.r.demand)} to ${integer(simulated.demand)}. Daily profit changes from ${usd(c.net)} to ${usd(simulated.net_daily_profit)} (${usd(delta)} difference), with ${count(simulated.workers, 'worker')}. Staffing adjusts with demand in this scenario; actual payroll may be fixed in the short term.`)
+  }
+  if (/\b(?:what is|what's|how many sales|how many units|calculate|show me)\b/.test(text) && /\bbreak[ -]?even\b/.test(text)) {
+    const n = c.r.break_even_units
+    if (n === null) return answer('There is no finite break-even volume at this price because the contribution per sale is zero or negative. Review price and unit cost first.')
+    return answer(`At the current price of ${usd(c.inputs.avg_price)}, the model requires ${integer(n)} sales per day to cover rent, staffing and advertising. Current modeled demand is ${integer(c.r.demand)} sales. Break-even assumes the current staffing level; a new shift changes the threshold.`)
+  }
+  if (/\b(?:what is|what's|show me|calculate|how much is)\b/.test(text) && /\b(?:daily profit|net profit|monthly profit|revenue|total cost)\b/.test(text) && !asked)
+    return answer(`Modeled daily revenue is ${usd(c.r.daily_revenue)}; total daily cost is ${usd(c.r.total_daily_cost)}. Net daily profit is ${usd(c.net)}, or ${usd(c.r.monthly_net_profit)} over a modeled 30-day month. These are estimates from your inputs, not recorded transactions.`)
+  if (/\b(?:and|plus)\b/.test(text) && LEVERS.filter(([, , words]) => words.test(text)).length > 1 && [...text.matchAll(AMOUNT)].filter(m => m.groups?.word || m.groups?.dollar || m.groups?.pct).length > 1)
+    return answer('That includes multiple changes. Use Compare to test them together, or ask about one change at a time so I do not silently ignore an input.')
+  if (asked) {
+    const e = asked.expects, delta = round(e.net_daily_profit - c.net, 2)
+    return answer(`${asked.label}: modeled daily profit changes from ${usd(c.net)} to ${usd(e.net_daily_profit)} (${usd(delta)} difference). Daily sales change from ${integer(c.r.demand)} to ${integer(e.demand)}, with ${count(e.workers, 'worker')}. Review the proposed change against the current plan before applying it.`, [asked])
+  }
+  if (/\b(?:what if|what about|instead)\b/.test(text))
+    return answer('I could not identify a single valid change to calculate. Try “raise prices by 10%”, “cut ads by $20”, or “sales drop by 15%”.')
+  if (/\b(?:write a poem|tell me a joke|weather forecast|capital of|sports score)\b/.test(text) || !/\b(?:profit\w*|revenue|cost\w*|price\w*|charg\w*|sales|sell\w*|demand|customer\w*|regulars?|margin\w*|cash|rent|wage\w*|worker\w*|shift\w*|staff\w*|hir\w*|barista\w*|suppl\w*|ad\w*|market\w*|instagram|budget|break[ -]?even|risk\w*|slow month|first|big picture|strategy|decision|priorit\w*|numbers|business|team|pay\w*|an hour|regulars|capacity)\b/.test(text))
+    return answer("I don't have enough model context to answer that reliably. I work with your business inputs, not general knowledge or live external data. Ask a specific question about price, demand, costs, staffing, or profit.")
+}
+
+export function chat(botId: BotId | 'auto', message: string, inputs: Inputs, context:Evidence='unknown'): ChatReply {
+  let id = botId === 'auto' ? route(message) : botId
+  const standalone=!matches('external',message)&&supplied(message,context)
+  if(standalone){
+    if(botId==='auto'&&(standalone.source==='purchases'||standalone.source==='supplied'))id=standalone.source==='purchases'?'cx_bot':'finance_bot'
+    return {bot_id:id,role:roleOf(id),...standalone,quick_actions:[]}
+  }
+  const advice=guidance(id,message)
+  if(advice)return {bot_id:id,role:roleOf(id),reply:advice,quick_actions:[],source:'guidance'}
+  const c = new Case(inputs)
+  if (c.r.warnings.includes('demand_projection_capped')) return { bot_id: id, role: roleOf(id), reply: CAP_WARNING, quick_actions: [] }
+  const asked = whatIf(c, message), parts: string[] = []
+  const direct = directAnswer(c, message, asked)
+  if (direct) return { bot_id: id, role: roleOf(id), reply: direct.reply, quick_actions: direct.actions.map(({label, suggested_inputs}) => ({label, suggested_inputs})) }
   const same = (a: Action) => !!asked && JSON.stringify(a.suggested_inputs) === JSON.stringify(asked.suggested_inputs)
   const actions = [...(asked ? [asked] : []), ...buttons(id, c).filter(a => !same(a))]
   if (asked) {
@@ -349,9 +440,16 @@ const TITLES: Record<Verdict, string> = { approve: 'Go ahead with this plan', re
 
 /** The board's memo. It is about Plan B if there is one, otherwise Plan A. */
 export function council(a: Inputs, b?: Inputs): Memo {
-  const c = b ? new Case(b, a) : new Case(a), { r, before } = c, clash = disagreement(c)
+  const c = b ? new Case(b, a) : new Case(a), { r, before } = c
+  if (r.warnings.includes('demand_projection_capped') || before?.warnings.includes('demand_projection_capped')) return {
+    memo_title: 'Review model assumptions', verdict: 'caution', executive_summary: CAP_WARNING,
+    bot_opinions: BOTS.filter(x => x.bot_id !== 'cfo_bot').map(x => ({ bot_id: x.bot_id as SpecialistId, role: x.role, status: 'alert', take: CAP_WARNING })),
+    top_hidden_risk: { category: 'elasticity_loss', detail: CAP_WARNING }, estimated_monthly_upside: 0,
+    action_steps: ['Check actual daily sales.', 'Verify baseline and current prices.', 'Use a realistic price elasticity estimate.'],
+  }
+  const clash = disagreement(c)
   const verdict: Verdict = c.net < 0 || (before && c.net < before.net_daily_profit) ? 'caution' : c.reachableGap <= 0.05 * r.optimal_daily_profit ? 'approve' : 'revise'
-  let first = `${b ? 'Plan B' : 'Your current plan'} ${c.net >= 0 ? 'makes' : 'loses'} ${usd(Math.abs(c.net))} a day, with a Drift Gap of ${usd(r.drift_gap)} a day`
+  let first = `${b ? 'Plan B' : 'Your current plan'} ${c.net >= 0 ? 'makes' : 'loses'} ${usd(Math.abs(c.net))} a day, with a Drift Gap of ${usd(r.drift_gap)} a day (daily profit minus the wider search best of ${usd(r.optimal_daily_profit)} at ${usd(r.optimal_price)})`
     + (c.unreliable ? `, though that gap assumes a price of ${usd(r.optimal_price)}, which is only the highest one searched.` : '.')
   if (before) {
     const d = round(r.monthly_net_profit - before.monthly_net_profit, 2)

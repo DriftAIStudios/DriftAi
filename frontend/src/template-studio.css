@@ -1,0 +1,149 @@
+/* Keep the Flare trajectory below the prompt. The dialog uses the browser top layer. */
+#root .drift-home .launch.free-launch{padding-bottom:clamp(70px,10vh,105px)}
+#root .drift-home .free-launch .home-intro{padding:clamp(35px,5vh,72px) 20px 96px;min-height:min(84svh,900px)}
+#root .drift-home .free-launch .welcome{width:min(100%,900px);max-width:none;text-align:center}
+#root .free-launch .guide{margin-bottom:0}
+#root .free-launch .team-link{display:inline-flex;gap:7px;align-items:center;min-height:44px;color:var(--ink);font-size:14px;font-weight:550}
+#root .free-launch .team-link:hover{text-decoration:underline;text-underline-offset:4px}
+#root .home-hero .free-launch .tpl-picker{width:min(100%,700px);margin:clamp(22px,3.8vh,40px) auto 0;scroll-margin-top:94px;color:var(--ink);--petal:color-mix(in srgb,var(--orchid) 60%,var(--accent));--tint:color-mix(in srgb,var(--petal) 12%,var(--panel))}
+#root .tpl-picker :focus-visible,#root .tpl-picker:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#root .tpl-picker :is(button,a,select){cursor:pointer;touch-action:manipulation}
+#root .tpl-picker button:disabled{opacity:.46;cursor:default}
+#root .talk-box{padding:14px 15px 13px 22px;background:linear-gradient(134deg,color-mix(in srgb,var(--raised) 80%,transparent),var(--glass));backdrop-filter:blur(24px);border-radius:26px;box-shadow:0 15px 52px #09072921,0 2px 7px #09072910,inset 0 1px #ffffff10;border:1px solid color-mix(in srgb,var(--petal) 32%,var(--rim));text-align:left}
+#root .talk-box:focus-within{border-color:var(--petal);box-shadow:0 0 0 4px color-mix(in srgb,var(--petal) 17%,transparent),var(--lift)}
+#root .talk-box textarea{display:block;color:var(--ink);font:inherit;font-size:17px;line-height:1.5;background:transparent;resize:none;width:100%;min-height:36px;max-height:min(20dvh,150px);border:0;outline:0;padding:5px 2px;margin:0;overflow-y:auto}
+#root .tpl-picker>.talk-box textarea{min-height:64px;font-size:18px}
+#root .talk-box textarea::placeholder{color:var(--soft);opacity:.97}
+#root .talk-sendrow,#root .talk header,#root .talk-bar,#root .talk-tools,#root .talk-prompts,#root .talk-prompts button,#root .talk-fields,#root .talk-target,#root .talk-free,#root .talk-title,#root .talk-size,#root .talk-hints{display:flex;align-items:center;gap:8px}
+#root .talk-sendrow,#root .talk header,#root .talk-bar{justify-content:space-between}
+#root .talk-sendrow{font-size:13px;font-weight:500;color:var(--soft);min-height:44px}
+#root .talk-count{margin-left:auto;font-size:12px;white-space:nowrap}
+#root textarea[aria-invalid=true]+.talk-sendrow .talk-count{color:var(--bad)}
+#root .talk-send{background:var(--ink);color:var(--bg);display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:50%;box-shadow:0 3px 14px #03082226}
+#root .talk-send:enabled:hover{background:var(--petal)}
+#root .talk-free svg,#root .talk-title svg{color:var(--petal)}
+#root .talk-prompts{justify-content:center;flex-wrap:wrap;margin:18px auto 0;gap:10px}
+#root .talk-prompts button{border-radius:30px;background:var(--glass);border:1px solid var(--rim);color:var(--ink);font-weight:540;min-height:46px;padding:6px 14px 6px 7px;font-size:14px;box-shadow:0 4px 12px #0d082419}
+#root .talk-prompts img{border-radius:50%;object-fit:cover;width:30px;height:30px}
+#root .talk-prompts svg{color:var(--soft)}
+#root .talk-prompts button:hover{border-color:var(--petal);background:var(--raised)}
+#root .talk-note,#root #talk-disclosure{font-size:13px;color:var(--soft);margin:16px auto 0;line-height:1.45;text-wrap:balance}
+#root .talk-return,#root .talk-retry{display:flex;align-items:center;margin:auto;min-height:44px;font-size:14px;text-decoration:underline;text-underline-offset:4px;color:var(--accent)}
+body:has(dialog.talk[open]){overflow:hidden}
+#root .talk{background:var(--panel);color:var(--ink);margin:auto;border:1px solid var(--line);border-radius:26px;padding:0;width:min(96vw,1680px);max-width:none;height:94vh;height:94dvh;max-height:none;text-align:left;overflow:hidden;overscroll-behavior:contain;box-shadow:0 30px 90px #03011a55;letter-spacing:normal;line-height:1.5}
+#root .talk::backdrop{background:#050319a6;backdrop-filter:blur(12px)}
+#root .talk[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;grid-template-columns:clamp(340px,30vw,450px) minmax(0,1fr);grid-template-areas:"bar bar" "log site" "entry site"}
+#root .talk[open][data-preview=false]{width:min(96vw,720px);grid-template-columns:minmax(0,1fr);grid-template-areas:"bar" "log" "entry"}
+#root .talk header{grid-area:bar;padding:8px 14px 8px 22px;border-bottom:1px solid var(--line);background:var(--panel)}
+#root .talk-title{gap:15px;min-width:0}
+#root .talk-title>span:first-child{flex:none}
+#root .talk-title>span+span{border-left:1px solid var(--line);padding-left:16px;font-size:14px;color:var(--soft);text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+#root .talk-version{font-size:13px;color:var(--soft);padding:0 12px;font-variant-numeric:tabular-nums}
+#root .talk-tools{gap:2px;flex:none}
+#root .talk-tools :is(button,a),#root .talk-switch button{display:inline-flex;gap:8px;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:12px;color:var(--ink);font-size:14px;text-decoration:none;font-weight:550}
+#root .talk-tools a{padding:0 12px;background:var(--ink);color:var(--bg);margin-right:4px}
+#root .talk-tools a:hover{background:var(--petal)}
+#root .talk-tools button:enabled:hover{background:var(--raised)}
+#root .talk-switch,#root .talk-latest{display:none}
+#root .talk-feed{grid-area:log;padding:22px clamp(16px,1.6vw,30px) 10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#root .talk-feed:focus-visible{outline-offset:-3px}
+#root .talk-me,#root .talk-drift{font-size:15px;line-height:1.55;overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%;margin:3px 0 24px;letter-spacing:-.008em}
+#root .talk-me{margin-left:auto;background:var(--tint);border-radius:19px 19px 4px 19px;width:fit-content;max-width:91%;padding:10px 15px}
+#root .talk-drift{display:flex;align-items:flex-start;gap:10px}
+#root .talk-drift>div{min-width:0}
+#root .talk-drift>span:first-child{flex:none;color:var(--petal);margin-top:1px}
+#root .talk-restore,#root .talk-hints button,#root .talk-loading button{display:flex;align-items:center;gap:8px;color:var(--soft);padding:6px 11px;border:1px solid var(--line);border-radius:13px;font-size:13px;min-height:42px;text-align:left;overflow-wrap:anywhere}
+#root .talk-restore{margin-top:10px}
+#root .talk-restore svg{flex:none;color:var(--petal)}
+#root .talk-restore:enabled:hover,#root .talk-hints button:hover,#root .talk-loading button:hover{background:var(--tint);color:var(--ink)}
+#root .talk-working{color:var(--soft);font-size:14px}
+#root .talk-preview{grid-area:site;display:grid;grid-template: auto minmax(0,1fr)/minmax(0,1fr);overflow:hidden;border-left:1px solid var(--line);background:var(--bg);padding:0 14px 14px}
+#root .talk-bar{padding:7px 0 7px 6px;gap:4px}
+#root .talk-size{position:relative;max-width:54%;gap:5px}
+#root .talk-size svg{pointer-events:none;position:absolute;left:1px}
+#root .talk-size svg:last-child{right:0;left:auto}
+#root .talk-bar select{appearance:none;font-size:14px;color:var(--ink);background:var(--bg);min-height:44px;padding:0 18px 0 24px;width:157px;max-width:100%;border:0}
+#root .talk-frame{display:flex;justify-content:center;position:relative;overflow:hidden;min-height:0;border-radius:14px;background:var(--dot-sheet),var(--raised);box-shadow:0 0 0 1px var(--line)}
+#root .talk-frame iframe{flex:none;transform-origin:top center;max-width:none;border:0;background:white;box-shadow:0 4px 22px #050b1d22}
+#root .talk-frame iframe[hidden]{display:none}
+#root .talk[open][data-view=large]{width:100vw;height:100dvh;border-radius:0;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"bar" "site"}
+#root .talk[data-view=large] :is(.talk-feed,footer){display:none}
+#root .talk-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:14px;flex-direction:column;background:var(--bg);color:var(--ink);font-size:15px}
+#root .talk-loading svg{color:var(--petal)}
+#root .talk-loading div{height:3px;width:min(48%,190px);border-radius:6px;background:var(--line);overflow:hidden}
+#root .talk-loading div:before{content:"";display:block;height:100%;width:39%;border-radius:6px;background:var(--petal)}
+#root .talk footer{grid-area:entry;padding:8px clamp(12px,1.25vw,22px) max(14px,env(safe-area-inset-bottom));text-align:center;background:var(--panel)}
+#root .talk .talk-box{background:var(--raised);border-radius:20px;padding:9px 11px 8px 15px;box-shadow:none;border-color:var(--line)}
+#root .talk .talk-box:focus-within{border-color:var(--petal)}
+#root .talk-fields{position:relative;min-height:44px;color:var(--soft);gap:6px}
+#root .talk-fields:focus-within{outline:2px solid var(--accent)}
+#root .talk-fields select{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px}
+#root .talk-target{font-size:14px;color:var(--accent);padding:6px 3px;min-height:38px}
+#root .talk-hints{margin-bottom:10px;flex-wrap:wrap}
+#root #talk-disclosure{margin-top:8px;font-size:12px}
+@media(prefers-reduced-motion:no-preference){
+ #root [data-still=false] .talk-loading div:before{animation:talk-render 1.2s ease-in-out infinite alternate}
+ #root [data-still=false] :is(.talk-prompts,.talk[open],.talk-drift,.talk-me){animation:talk-rise .28s ease-out both}
+ #root [data-still=false] .talk-prompts button{transition:transform .2s,border-color .2s}
+ #root [data-still=false] .talk-prompts button:hover{transform:translateY(-2px)}
+}
+@keyframes talk-render{to{transform:translateX(156%)}}
+@keyframes talk-rise{from{opacity:.48;translate:0 5px}}
+@media(max-width:860px){
+ #root .talk[open],#root .talk[open][data-preview=false]{width:100vw;height:100dvh;border:0;border-radius:0;grid-template-columns:minmax(0,1fr);grid-template-areas:"bar" "content" "entry"}
+ #root .talk[open]:not([data-view=large]) :is(.talk-preview,.talk-feed){grid-area:content}
+ #root .talk[data-view=preview] .talk-feed,#root .talk[data-view=chat] .talk-preview,#root .talk-hints{display:none}
+ #root .talk-switch{display:flex;gap:2px}
+ #root .talk-switch button{padding:0 12px}
+ #root .talk-switch button[aria-pressed=true]{background:var(--tint);color:var(--ink)}
+ #root .talk-latest{display:flex;align-items:center;gap:7px;color:var(--soft);font-size:13px;text-align:left;margin-bottom:7px;min-height:32px;line-height:1.4}
+ #root .talk-latest span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+ #root .talk-latest span:first-child{flex:none;color:var(--petal)}
+ #root .talk header{padding:5px 8px 5px 14px;gap:4px}
+ #root .talk-preview{border-left:0;padding:0 9px 9px}
+ #root .talk-bar{padding:5px 0 5px 3px}
+ #root .talk-version,#root .talk-title>span+span{display:none}
+ #root .talk footer{padding-top:6px}
+ #root .talk-me,#root .talk-drift{font-size:16px}
+ #root .talk-tools a{font-size:13px;margin-right:0;padding:0 10px;gap:5px}
+ #root .talk-bar select,#root .talk-box textarea{font-size:16px}
+ #root .talk-bar select{width:172px}
+}
+@media(max-width:680px){
+ #root .drift-home .free-launch .home-intro{padding:48px 16px 74px}
+ #root .drift-home .free-launch .welcome h1{font-size:clamp(35px,9.8vw,48px);text-wrap:balance}
+ #root .talk-prompts{gap:6px}
+ #root .talk-prompts button{flex:1 1 0;min-width:0;flex-direction:column;gap:6px;font-size:13px;padding:10px 1px;line-height:1.2;border-radius:16px;letter-spacing:-.02em}
+ #root .talk-prompts img{width:38px;height:32px;border-radius:10px}
+ #root .talk-prompts svg,#root .talk-switch svg,#root .talk-title>span>span{display:none}
+ #root .talk-switch button{padding:0 10px}
+ #root .talk-box{padding:10px 11px 10px 15px}
+ #root .tpl-picker>.talk-box textarea{font-size:16px}
+}
+@media(max-width:380px){
+ #root .talk-tools a span,#root .talk-size svg:first-child{display:none}
+ #root .talk-bar select{padding-left:3px}
+ #root .talk header{padding-left:6px}
+ #root .talk-switch button{padding:0 7px}
+ #root .talk-prompts button{font-size:12px}
+ #root .talk-title>span:first-child{gap:0}
+ #root .talk-sendrow{font-size:12px;gap:4px}
+}
+@media(max-height:560px){
+ #root .talk[open]{height:100dvh;border-radius:0}
+ #root .talk-latest,#root .talk-hints,#root #talk-disclosure{display:none}
+ #root .talk footer{padding:4px 8px}
+ #root .talk .talk-box{padding:4px 7px 4px 12px}
+ #root .talk-loading{gap:4px}
+ #root .talk-loading svg,#root .talk-loading div{display:none}
+}
+/* Make browser zoom and long business names safe inside the two fixed panes. */
+#root .talk :is(.talk-feed,.talk-title,.talk-size,.talk-preview,.talk-frame,footer){min-width:0}
+#root .talk .talk-title>span>span{color:inherit}
+#root .talk .talk-fields select:focus-visible{outline:0}
+#root .talk .talk-box textarea:focus-visible{outline:0}
+#root .talk .talk-hints button{min-height:44px}
+@media(forced-colors:active){
+ #root .talk-box,#root .talk-send,#root .talk-preview,#root .talk-tools a{border:1px solid ButtonText}
+ #root .talk-box:focus-within,#root .talk-switch button[aria-pressed=true]{outline:2px solid Highlight}
+}

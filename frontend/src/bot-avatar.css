@@ -1,0 +1,87 @@
+/* The advisors are inline drawings from botArt.ts, so they stay sharp at any size.
+   Movement lives on parts inside the drawing. Page styles may still size and move the outer .drift-avatar. */
+.drift-avatar.drift-photo {
+  position:relative; display:inline-flex; flex:none; vertical-align:middle;
+  overflow:visible; isolation:isolate; background:transparent;
+}
+.drift-photo .portrait-art {position:absolute; inset:0; display:block}
+.drift-photo .ba {display:block; width:100%; height:100%; overflow:visible}
+
+.drift-photo .drift-accessory {
+  position:absolute; width:42%; aspect-ratio:1; top:0; right:0; z-index:1;
+  filter:drop-shadow(0 1px 1px #17123488); transform:rotate(12deg);
+}
+.drift-photo .drift-accessory svg {display:block; width:100%; height:100%}
+.drift-photo .drift-accessory.pin-crown {width:33%;top:-14%;right:30%;transform:rotate(8deg)}
+.drift-photo .drift-accessory.pin-bow {width:35%;top:-7%;right:-2%;transform:rotate(24deg)}
+.drift-photo .drift-accessory.pin-star {width:34%;top:-6%;right:-2%}
+
+/* Resting pose. These hold with motion turned off too. */
+.ba .ba-open, .ba .ba-glint {opacity:0}
+.ba .ba-float, .ba .ba-rig, .ba .ba-lean {transform-origin:100px 174px}
+.ba .ba-shadow {transform-origin:100px 181px}
+.ba :is(.ba-eye,.ba-bow,.ba-hat,.ba-monocle,.ba-ear-l,.ba-ear-r,.ba-phones) {transform-box:fill-box}
+.ba .ba-eye {transform-origin:50% 60%}
+.ba .ba-bow {transform-origin:50% 50%}
+.ba .ba-hat {transform-origin:30% 90%}
+.ba .ba-monocle {transform-origin:35% 35%}
+.ba .ba-ear-l {transform-origin:60% 100%; --turn:1}
+.ba .ba-ear-r {transform-origin:40% 100%; --turn:-1}
+.ba .ba-phones {transform-origin:50% 100%}
+.drift-photo[data-state=thinking] .ba-closed {opacity:0}
+.drift-photo[data-state=thinking] .ba-open {opacity:1}
+
+@media (prefers-reduced-motion:no-preference) {
+  /* Looking: parts nearer the viewer travel further, which reads as the head turning. */
+  .ba :is(.ba-d1,.ba-d2,.ba-d3,.ba-lean) {transition:transform .2s cubic-bezier(.2,.8,.3,1)}
+  .ba .ba-lean {transform:rotate(calc(var(--lx,0) * 2.2deg))}
+  .ba .ba-d1 {transform:translate(calc(var(--lx,0) * 1.8px),calc(var(--ly,0) * 1.3px))}
+  .ba .ba-d2 {transform:translate(calc(var(--lx,0) * 4.2px),calc(var(--ly,0) * 3.2px))}
+  .ba .ba-d3 {transform:translate(calc(var(--lx,0) * 3.4px),calc(var(--ly,0) * 2.6px))}
+  .ba :is(.ba-open,.ba-closed) {transition:opacity .12s ease-out}
+
+  /* Idle: everyone blinks on their own beat. Only large characters float, so small rows stay still. */
+  .ba .ba-eye {animation:ba-blink 5.6s var(--ba-beat,0s) infinite}
+  .drift-photo[data-roomy] .ba-float {animation:ba-float 5.2s var(--ba-beat,0s) cubic-bezier(.45,0,.55,1) infinite}
+  .drift-photo[data-roomy] .ba-shadow {animation:ba-shade 5.2s var(--ba-beat,0s) cubic-bezier(.45,0,.55,1) infinite}
+
+  /* Waiting for an answer: look up and sway. Outranks the pointer, which is set on the element itself. */
+  .drift-photo[data-state=thinking] {--lx:.4!important; --ly:-.9!important}
+  .drift-photo[data-state=thinking] .ba-rig {animation:ba-think 1.5s cubic-bezier(.45,0,.55,1) infinite}
+
+  /* Pressed: squash. */
+  .ba .ba-rig {transition:transform .14s cubic-bezier(.2,.8,.3,1)}
+  :is(button,a,summary,label,[role=button]):active .ba-rig {transform:scale(1.07,.9)}
+}
+
+/* Hello: a short hop plus one move that belongs to the character. It runs once per hover and is longer
+   than a control's feedback on purpose, because it is the character acting and nothing waits on it. */
+@media (prefers-reduced-motion:no-preference) and (hover:hover) and (pointer:fine) {
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-rig {animation:ba-hop .62s cubic-bezier(.2,.8,.3,1)}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-bow {animation:ba-wiggle .7s ease-out}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-hat {animation:ba-tip .7s cubic-bezier(.2,.8,.3,1)}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-monocle {animation:ba-monocle .7s ease-out}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) :is(.ba-ear-l,.ba-ear-r) {animation:ba-ear .7s ease-out}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-phones {animation:ba-bop .7s cubic-bezier(.45,0,.55,1)}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-glint {animation:ba-glint .7s .12s ease-out}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-closed {opacity:0}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) .ba-open {opacity:1}
+  :is(:is(button,a,summary,label,[role=button]):is(:hover,:focus-visible) .drift-photo,.drift-photo:hover):not([data-state]) [data-bot=finance_bot] .ba-eye {animation:ba-pop .5s ease-out}
+}
+
+@keyframes ba-blink {0%,93%,98%,100% {transform:none} 95.5% {transform:scaleY(.08)}}
+@keyframes ba-float {50% {transform:translateY(-3px)}}
+@keyframes ba-shade {50% {transform:scale(.93); opacity:.8}}
+@keyframes ba-hop {30% {transform:translateY(-11px) scale(.96,1.05)} 55% {transform:translateY(0) scale(1.07,.93)} 76% {transform:translateY(-3px) scale(.99,1.01)}}
+@keyframes ba-wiggle {25% {transform:rotate(-11deg)} 50% {transform:rotate(8deg)} 75% {transform:rotate(-4deg)}}
+@keyframes ba-tip {35% {transform:translateY(-9px) rotate(-9deg)} 70% {transform:translateY(1px) rotate(2deg)}}
+@keyframes ba-monocle {30% {transform:rotate(-9deg)} 60% {transform:rotate(5deg)}}
+@keyframes ba-ear {30% {transform:rotate(calc(var(--turn,1) * -14deg))} 60% {transform:rotate(calc(var(--turn,1) * 8deg))}}
+@keyframes ba-bop {25%,75% {transform:translateY(-2.5px)} 50% {transform:translateY(1px)}}
+@keyframes ba-glint {0% {transform:translateX(26px); opacity:0} 20%,80% {opacity:.5} 100% {transform:translateX(190px); opacity:0}}
+@keyframes ba-think {0%,100% {transform:rotate(-3deg)} 50% {transform:rotate(3deg)}}
+@keyframes ba-pop {40% {transform:scale(1.14)}}
+
+@media (prefers-reduced-motion:reduce) {
+  .drift-photo, .drift-photo .ba * {transition:none!important; animation:none!important}
+}

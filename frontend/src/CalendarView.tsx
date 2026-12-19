@@ -1,5 +1,10 @@
 import {
   ArrowLeft,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Wallet,
+  CalendarDays,
+  SlidersHorizontal,
   Calendar as CalendarIcon,
   ChevronLeft,
   ChevronRight,
@@ -8,9 +13,10 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import type { CalendarCategory, CalendarEvent, CalendarEventInput } from './types.ts'
 import { signed, usd } from './ui.tsx'
+import './calendar.css'
 
 export const CATEGORY_META: Record<CalendarCategory, { label: string; dot: string; badge: string }> = {
   revenue: { label: 'Revenue', dot: 'bg-good', badge: 'border-good/30 bg-good-bg text-good' },
@@ -30,22 +36,9 @@ export function isoDate(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-export function seedDefaultEvents(): CalendarEvent[] {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = now.getMonth()
-  const at = (day: number) => isoDate(new Date(y, m, Math.min(28, Math.max(1, day))))
-  return [
-    { id: 'seed-rent', date: at(1), title: 'Monthly Lease & Rent', category: 'rent', amount: -3600, notes: 'Auto-drafted baseline fixed cost.', source: 'manual' },
-    { id: 'seed-payroll-1', date: at(15), title: 'Bi-weekly Payroll Run', category: 'payroll', amount: -2400, notes: 'Scheduled core shifts.', source: 'manual' },
-    { id: 'seed-supplier', date: at(18), title: 'Supplier Restock Invoice', category: 'supplier', amount: -980, notes: 'Primary inventory order.', source: 'manual' },
-    { id: 'seed-ads', date: at(20), title: 'Paid Campaign Checkpoint', category: 'marketing', amount: -600, notes: 'Review marginal return on ad spend.', source: 'manual' },
-    { id: 'seed-rev', date: at(25), title: 'Projected Weekly Sales Deposit', category: 'revenue', amount: 5250, notes: 'Card batch settlement estimate.', source: 'manual' },
-  ]
-}
-
 interface CalendarViewProps {
   events: CalendarEvent[]
+  notice?: string | null
   onAdd: (input: CalendarEventInput) => void
   onUpdate: (id: string, input: CalendarEventInput) => void
   onDelete: (id: string) => void
@@ -53,9 +46,14 @@ interface CalendarViewProps {
   onClearAll?: () => void
 }
 
-export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack }: CalendarViewProps) {
+export default function CalendarView({ events, notice, onAdd, onUpdate, onDelete, onBack }: CalendarViewProps) {
+  const [today, setToday] = useState(() => new Date())
+  useEffect(() => {
+    const tick = window.setInterval(() => setToday(new Date()), 60_000)
+    return () => window.clearInterval(tick)
+  }, [])
   const [cursor, setCursor] = useState(() => new Date())
-  const [view, setView] = useState<'month' | 'agenda'>('month')
+  const [view, setView] = useState<'month' | 'agenda'>(()=>window.innerWidth<640?'agenda':'month')
   const [filter, setFilter] = useState<CalendarCategory | 'all'>('all')
   const [editing, setEditing] = useState<{ mode: 'new' | 'edit'; event?: CalendarEvent; date?: string } | null>(null)
 
@@ -85,10 +83,11 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
     let inflows = 0
     let outflows = 0
     for (const e of monthEvents) {
-      if (e.amount > 0) inflows += e.amount
-      else if (e.amount < 0) outflows += e.amount
+      if (e.id.startsWith('seed-') || e.source==='simulator'||e.source==='brief') continue
+      if (e.amount > 0) inflows += Math.round(e.amount*100)
+      else if (e.amount < 0) outflows += Math.round(e.amount*100)
     }
-    return { inflows, outflows, net: inflows + outflows, count: monthEvents.length }
+    return { inflows:inflows/100, outflows:outflows/100, net:(inflows+outflows)/100, count: monthEvents.filter(e => !e.id.startsWith('seed-')).length }
   }, [monthEvents])
 
   // Build 42-cell month grid
@@ -116,8 +115,8 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
 
   function openNew(date?: string) {
     setFormTitle('')
-    setFormDate(date ?? isoDate(new Date(year, month, Math.min(28, new Date().getDate()))))
-    setFormCategory('decision')
+    setFormDate(date ?? isoDate(cursor))
+    setFormCategory(filter === 'all' ? 'decision' : filter)
     setFormAmount('0')
     setFormNotes('')
     setEditing({ mode: 'new', date })
@@ -141,7 +140,7 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
       date: formDate,
       category: formCategory,
       amount: Number.isFinite(parsed) ? parsed : 0,
-      notes: formNotes.trim() || undefined,
+      notes: formNotes.trim(),
       source: editing?.event?.source ?? 'manual',
     }
     if (editing?.mode === 'edit' && editing.event) {
@@ -149,317 +148,179 @@ export default function CalendarView({ events, onAdd, onUpdate, onDelete, onBack
     } else {
       onAdd(input)
     }
-    setEditing(null)
+    setCursor(new Date(formDate + 'T12:00:00'))
+    if (filter !== 'all' && filter !== formCategory) setFilter('all')
+    closeEditor()
   }
 
-  const todayIso = isoDate(new Date())
+  const modal = useRef<HTMLDialogElement>(null)
+  useEffect(()=>{ if(editing && !modal.current?.open) modal.current?.showModal() },[editing])
+  function closeEditor() {
+    modal.current?.close()
+    setEditing(null)
+  }
+  const todayIso = isoDate(today)
+  const selected = isoDate(cursor)
+  const dayEvents = eventsByDate.get(selected) ?? []
+  const categories = Object.keys(CATEGORY_META) as CalendarCategory[]
+  const monthGrid = useRef<HTMLDivElement>(null)
+  function moveMonth(delta:number) {
+    const target = new Date(year, month + delta, 1)
+    setCursor(isoDate(target).slice(0,7) === todayIso.slice(0,7) ? today : target)
+  }
+  function moveDay(e: KeyboardEvent<HTMLButtonElement>) {
+    const offsets: Record<string,number> = {
+      ArrowUp:-7, ArrowDown:7, ArrowLeft:-1, ArrowRight:1, Home:-cursor.getDay(), End:6-cursor.getDay(),
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault()
+      openNew()
+    } else if (Object.hasOwn(offsets,e.key)) {
+      e.preventDefault()
+      const date = new Date(year,month,cursor.getDate()+offsets[e.key])
+      setCursor(date)
+      requestAnimationFrame(()=>monthGrid.current?.querySelector<HTMLButtonElement>('[data-date="'+isoDate(date)+'"]')?.focus())
+    }
+  }
 
-  return (
-    <div className="min-h-dvh bg-bg text-ink">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur-md">
-        <div className="arch-frame flex h-14 items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={onBack} className="inline-flex h-8 items-center gap-1.5 border border-line bg-surface-1 px-3 text-[12.5px] text-soft transition-colors hover:border-rail hover:text-ink">
-              <ArrowLeft size={13} aria-hidden /> Simulator
-            </button>
-            <h1 className="text-[15px] font-medium text-ink">Business Calendar</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <div role="group" aria-label="Calendar view" className="flex border border-line bg-surface-1 p-0.5">
-              <button
-                type="button"
-                aria-pressed={view === 'month'}
-                onClick={() => setView('month')}
-                className={`inline-flex h-7 items-center gap-1.5 px-2.5 text-[12px] ${view === 'month' ? 'bg-surface-3 text-ink' : 'text-soft hover:text-ink'}`}
-              >
-                <CalendarIcon size={13} aria-hidden /> Month
-              </button>
-              <button
-                type="button"
-                aria-pressed={view === 'agenda'}
-                onClick={() => setView('agenda')}
-                className={`inline-flex h-7 items-center gap-1.5 px-2.5 text-[12px] ${view === 'agenda' ? 'bg-surface-3 text-ink' : 'text-soft hover:text-ink'}`}
-              >
-                <List size={13} aria-hidden /> Agenda
-              </button>
-            </div>
-            <button
-              type="button"
-              onClick={() => openNew()}
-              className="inline-flex h-8 items-center gap-1.5 bg-cta px-3.5 text-[12.5px] font-medium text-cta-ink transition-opacity hover:opacity-90"
-            >
-              <Plus size={14} aria-hidden /> Add Event
-            </button>
-          </div>
+  const stats = [
+    {label:'Scheduled inflows', amount:usd(totals.inflows), mark:ArrowDownLeft, color:'blue'},
+    {label:'Scheduled outflows', amount:usd(totals.outflows), mark:ArrowUpRight, color:'pink'},
+    {label:'Net monthly impact', amount:totals.net ? signed(totals.net,usd) : usd(0), mark:Wallet, color:'purple'},
+    {label:'Events in '+cursor.toLocaleDateString('en-US', {month:'short'}), amount:totals.count, mark:CalendarDays, color:'amber'},
+  ]
+  function eventRow(ev:CalendarEvent) {
+    const example = ev.id.startsWith('seed-')
+    const cash = !example && ev.source !== 'brief' && ev.source !== 'simulator'
+    const date = new Date(ev.date+'T12:00:00')
+    return <article className="cal-row" key={ev.id}>
+      <button className="cal-entry" type="button" onClick={()=>openEdit(ev)}>
+        {view==='agenda' && <time dateTime={ev.date}>
+          {date.toLocaleDateString('en-US',{weekday:'short'})}<b>{date.getDate()}</b>
+        </time>}
+        <span className="cal-info">
+          <strong>{ev.title}</strong>
+          <span><i aria-hidden data-cat={ev.category}/>{CATEGORY_META[ev.category]?.label ?? 'Other'}
+            {example?' · Legacy example':ev.source==='brief'?' · Brief reminder':ev.source==='simulator'?' · Price test':''}
+          </span>
+          {ev.notes && <small>{ev.notes}</small>}
+          <small>{ev.syncState==='confirmed'?'Server acknowledged':ev.syncState==='device'?'Local only':'Server save unconfirmed'}</small>
+        </span>
+        <span className="cal-value">{!cash?'Excluded':ev.amount===0?'Milestone':signed(ev.amount,usd)}</span>
+      </button>
+      <button type="button" className="cal-trash" aria-label={'Delete '+ev.title} onClick={()=>onDelete(ev.id)}><Trash2 size={16}/></button>
+    </article>
+  }
+
+  return <div className="drift-cal">
+    <header>
+      <div className="cal-frame">
+        <button type="button" onClick={onBack}><ArrowLeft size={17}/> Workspace</button>
+        <button type="button" className="cal-primary" onClick={()=>openNew()}><Plus size={18}/> Add Event</button>
+      </div>
+    </header>
+    <main className="cal-frame">
+      <div className="cal-intro">
+        <div>
+          <h1>Business Calendar</h1>
+          <p>Plan cash flow and follow up on decisions. Entries are scheduled amounts in USD.</p>
         </div>
-      </header>
-
-      <main className="arch-frame pb-16">
-        {/* Net Impact Strip */}
-        <section aria-label="Monthly cash flow impact" className="grid grid-cols-2 divide-x divide-y divide-line border-b border-line bg-surface-1 md:grid-cols-4 md:divide-y-0">
-          <div className="p-4 sm:p-5">
-            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Scheduled Inflows</p>
-            <p className="num mt-1 text-xl font-semibold text-good">{usd(totals.inflows, 0)}</p>
+        <div className="cal-switch" role="group" aria-label="Calendar view">
+          <button aria-pressed={view==='month'} onClick={()=>setView('month')}><CalendarIcon size={16}/>Month</button>
+          <button aria-pressed={view==='agenda'} onClick={()=>setView('agenda')}><List size={17}/>Agenda</button>
+        </div>
+      </div>
+      <div role="status" className="cal-notices">
+        {notice && <p>{notice.startsWith('Saved on this device.') ? 'Server save unconfirmed. Keep a separate copy of this event.' : notice}</p>}
+        {!notice && events.some(e=>e.syncState==='unconfirmed') && <p>Some events are awaiting server confirmation. Keep a separate copy.</p>}
+        {monthEvents.some(e=>e.id.startsWith('seed-')) && <p>Legacy example events are excluded from event counts and cash totals.</p>}
+        {monthEvents.some(e=>e.source==='brief'||e.source==='simulator') && <p>Tests and brief steps are excluded from cash totals. Add a separate event for scheduled cash.</p>}
+      </div>
+      <div className="cal-nav">
+        <div className="cal-move">
+          <button type="button" aria-label="Previous month" onClick={()=>moveMonth(-1)}><ChevronLeft size={19}/></button>
+          <h2 aria-live="polite">{monthLabel}</h2>
+          <button type="button" aria-label="Next month" onClick={()=>moveMonth(1)}><ChevronRight size={19}/></button>
+          <button type="button" className="cal-today" onClick={()=>setCursor(new Date())}>Today</button>
+        </div>
+        <label className="cal-filter">
+          <SlidersHorizontal size={15}/>
+          <select aria-label="Filter totals and events by category" value={filter} onChange={e=>setFilter(e.target.value as typeof filter)}>
+            <option value="all">All categories</option>
+            {categories.map(k=><option key={k} value={k}>{CATEGORY_META[k].label}</option>)}
+          </select>
+        </label>
+      </div>
+      <section aria-label="Monthly cash flow impact" className="cal-stats">
+        {stats.map(({label,amount,mark:Icon,color})=><div key={label} data-color={color}>
+          <span><Icon size={16}/>{label}</span><strong>{amount}</strong>
+        </div>)}
+      </section>
+      {filter!=='all' && <p className="cal-hint">Totals and events filtered to {CATEGORY_META[filter].label}. <button onClick={()=>setFilter('all')}>Clear filter</button></p>}
+      {view==='month'?<div className="cal-month">
+        <section className="cal-sheet" aria-label="Month view">
+          <div className="cal-month-grid" ref={monthGrid}>
+            {WEEKDAYS.map(d=><span key={d}>{d}</span>)}
+            {cells.map(cell=>{
+              const list=eventsByDate.get(cell.date)??[]
+              return <button type="button" key={cell.date} data-date={cell.date}
+                aria-pressed={cell.date===selected} aria-current={cell.date===todayIso?'date':undefined}
+                aria-label={cell.date+', '+list.length+' events'} aria-describedby="cal-key-help"
+                data-outside={!cell.inMonth} tabIndex={cell.date===selected?0:-1}
+                onKeyDown={moveDay} onClick={()=>setCursor(new Date(cell.date+'T12:00:00'))}>
+                <b>{cell.day}</b>
+                <span className="cal-markers">{list.slice(0,3).map(ev=><i key={ev.id} data-cat={ev.category}/>)}</span>
+                {list.length>0 && <span className="cal-count">{list.length}</span>}
+              </button>
+            })}
           </div>
-          <div className="p-4 sm:p-5">
-            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Scheduled Outflows</p>
-            <p className="num mt-1 text-xl font-semibold text-bad">{usd(totals.outflows, 0)}</p>
-          </div>
-          <div className="p-4 sm:p-5">
-            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Net Monthly Impact</p>
-            <p className={`num mt-1 text-xl font-semibold ${totals.net >= 0 ? 'text-good' : 'text-bad'}`}>
-              {totals.net ? signed(totals.net, n => usd(n, 0)) : usd(0, 0)}
-            </p>
-          </div>
-          <div className="p-4 sm:p-5">
-            <p className="font-mono text-[12px] uppercase tracking-[0.09em] text-faint">Events in {cursor.toLocaleDateString('en-US', { month: 'short' })}</p>
-            <p className="num mt-1 text-xl font-semibold text-ink">{totals.count}</p>
-          </div>
+          <p id="cal-key-help">Select a day to see events.<span> Use arrow keys to move and Enter to add an event.</span></p>
         </section>
-
-        {/* Month Navigation + Category Filters */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCursor(new Date(year, month - 1, 1))}
-              aria-label="Previous month"
-              className="grid size-8 place-items-center border border-line bg-surface-1 text-soft hover:border-rail hover:text-ink"
-            >
-              <ChevronLeft size={15} />
-            </button>
-            <span className="min-w-[140px] text-center text-[14px] font-medium text-ink">{monthLabel}</span>
-            <button
-              type="button"
-              onClick={() => setCursor(new Date(year, month + 1, 1))}
-              aria-label="Next month"
-              className="grid size-8 place-items-center border border-line bg-surface-1 text-soft hover:border-rail hover:text-ink"
-            >
-              <ChevronRight size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCursor(new Date())}
-              className="ml-1 h-8 border border-line bg-surface-1 px-2.5 font-mono text-[12px] uppercase tracking-wider text-soft hover:border-rail hover:text-ink"
-            >
-              Today
-            </button>
+        <aside className="cal-sheet cal-day">
+          <div className="cal-day-head">
+            <h2 aria-live="polite">{selected===todayIso?'Today':cursor.toLocaleDateString('en-US',{weekday:'long'})}
+              <span>{cursor.toLocaleDateString('en-US',{month:'long', day:'numeric'})}</span>
+            </h2>
+            <button type="button" aria-label={'Add event for '+selected} onClick={()=>openNew(selected)}><Plus size={19}/></button>
           </div>
-
-          <div className="scroll-thin flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <button
-              type="button"
-              onClick={() => setFilter('all')}
-              className={`h-7 shrink-0 border px-2.5 text-[12px] ${filter === 'all' ? 'border-ink bg-surface-3 text-ink' : 'border-line bg-surface-1 text-soft hover:text-ink'}`}
-            >
-              All
-            </button>
-            {(Object.keys(CATEGORY_META) as CalendarCategory[]).map(cat => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setFilter(cat)}
-                className={`inline-flex h-7 shrink-0 items-center gap-1.5 border px-2.5 text-[12px] ${filter === cat ? CATEGORY_META[cat].badge : 'border-line bg-surface-1 text-soft hover:text-ink'}`}
-              >
-                <span className={`size-1.5 rounded-full ${CATEGORY_META[cat].dot}`} />
-                {CATEGORY_META[cat].label}
-              </button>
-            ))}
-          </div>
+          {!dayEvents.length ? <div className="cal-empty">
+            <CalendarDays size={30}/>
+            <strong>{filter==='all'?'No events on this day':'No matching events'}</strong>
+            <button onClick={()=>openNew()}>Schedule an event</button>
+          </div> : dayEvents.map(eventRow)}
+        </aside>
+      </div> : <section className="cal-sheet cal-agenda" aria-label="Monthly agenda">
+        {monthEvents.length>0?monthEvents.map(eventRow):<div className="cal-empty">
+          <CalendarDays size={34}/>
+          <strong>{filter==='all'?'No events to show for '+monthLabel:'No matching events for '+monthLabel}</strong>
+          <p>Add a cash flow or mark a decision with a zero-dollar milestone.</p>
+          <button type="button" onClick={()=>openNew()}><Plus size={16}/> Add first event</button>
+        </div>}
+      </section>}
+    </main>
+    {editing && <dialog ref={modal} aria-label="Calendar event" onCancel={closeEditor} onClick={e=>{if(e.target===e.currentTarget)closeEditor()}}>
+      <form onSubmit={handleSubmit}>
+        <div className="cal-modal-head">
+          <h2>{editing.mode==='edit'?'Edit event':'Schedule an event'}</h2>
+          <button type="button" aria-label="Close modal" onClick={closeEditor}><X size={19}/></button>
         </div>
-
-        {/* Month Grid View */}
-        {view === 'month' ? (
-          <div className="overflow-x-auto">
-            <div className="min-w-[700px]">
-              <div className="grid grid-cols-7 border-b border-line bg-surface-1">
-                {WEEKDAYS.map(d => (
-                  <div key={d} className="border-r border-line px-3 py-2 font-mono text-[12px] uppercase tracking-[0.08em] text-faint last:border-r-0">
-                    {d}
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-7">
-                {cells.map((cell, idx) => {
-                  const list = eventsByDate.get(cell.date) ?? []
-                  const isToday = cell.date === todayIso
-                  return (
-                    <div
-                      key={cell.date}
-                      onClick={() => openNew(cell.date)}
-                      className={`group flex min-h-[108px] cursor-pointer flex-col border-b border-r border-line p-2 transition-colors hover:bg-surface-2/60 ${
-                        (idx + 1) % 7 === 0 ? 'border-r-0' : ''
-                      } ${cell.inMonth ? 'bg-bg' : 'bg-surface-1/40 text-faint'}`}
-                    >
-                      <div className="mb-1.5 flex items-center justify-between">
-                        <span className={`num inline-flex size-6 items-center justify-center text-[12px] ${isToday ? 'bg-brand-accent font-semibold text-black' : cell.inMonth ? 'text-soft' : 'text-faint/60'}`}>
-                          {cell.day}
-                        </span>
-                        <Plus size={12} className="text-faint opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
-                      </div>
-                      <div className="space-y-1">
-                        {list.slice(0, 3).map(ev => (
-                          <button
-                            key={ev.id}
-                            type="button"
-                            onClick={e => { e.stopPropagation(); openEdit(ev) }}
-                            className={`flex w-full items-center justify-between gap-1 border px-1.5 py-0.5 text-left text-[12px] transition-opacity hover:opacity-85 ${CATEGORY_META[ev.category].badge}`}
-                          >
-                            <span className="truncate font-medium">{ev.title}</span>
-                            {ev.amount !== 0 && <span className="num shrink-0">{ev.amount > 0 ? '+' : ''}{usd(ev.amount, 0)}</span>}
-                          </button>
-                        ))}
-                        {list.length > 3 && (
-                          <p className="px-1 font-mono text-[12px] text-faint">+{list.length - 3} more</p>
-                        )}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          </div>
-        ) : (
-          /* Agenda View */
-          <div className="divide-y divide-line">
-            {monthEvents.length === 0 ? (
-              <div className="px-6 py-14 text-center">
-                <p className="text-[14px] text-soft">No events scheduled for {monthLabel}.</p>
-                <button
-                  type="button"
-                  onClick={() => openNew()}
-                  className="mt-4 inline-flex h-9 items-center gap-1.5 border border-rail bg-surface-2 px-4 text-[13px] text-ink hover:border-ink"
-                >
-                  <Plus size={14} aria-hidden /> Add first event
-                </button>
-              </div>
-            ) : (
-              monthEvents.map(ev => (
-                <div
-                  key={ev.id}
-                  onClick={() => openEdit(ev)}
-                  className="flex cursor-pointer flex-wrap items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-surface-1 sm:px-6"
-                >
-                  <div className="flex min-w-0 items-start gap-4">
-                    <span className="num w-[88px] shrink-0 text-[12px] text-faint">{ev.date}</span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-[14px] font-medium text-ink">{ev.title}</span>
-                        <span className={`inline-flex items-center gap-1 border px-1.5 py-0.5 font-mono text-[12px] uppercase tracking-wider ${CATEGORY_META[ev.category].badge}`}>
-                          <span className={`size-1.5 rounded-full ${CATEGORY_META[ev.category].dot}`} />
-                          {CATEGORY_META[ev.category].label}
-                        </span>
-                      </div>
-                      {ev.notes && <p className="mt-1 text-[12.5px] text-soft">{ev.notes}</p>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4">
-                    <span className={`num text-[14px] font-semibold ${ev.amount > 0 ? 'text-good' : ev.amount < 0 ? 'text-bad' : 'text-faint'}`}>
-                      {ev.amount === 0 ? 'Milestone' : signed(ev.amount, n => usd(n, 0))}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Delete ${ev.title}`}
-                      onClick={e => { e.stopPropagation(); onDelete(ev.id) }}
-                      className="grid size-8 place-items-center border border-transparent text-faint hover:border-line hover:text-bad"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-      </main>
-
-      {/* Add / Edit Event Modal */}
-      {editing && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4 backdrop-blur-xs" onClick={e => e.target === e.currentTarget && setEditing(null)}>
-          <form onSubmit={handleSubmit} className="pop w-full max-w-[440px] border border-rail bg-surface-1 p-5 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between border-b border-line pb-3">
-              <h2 className="text-[15px] font-medium text-ink">{editing.mode === 'edit' ? 'Edit Event' : 'Schedule Cash-Flow Event'}</h2>
-              <button type="button" onClick={() => setEditing(null)} aria-label="Close modal" className="grid size-7 place-items-center text-faint hover:text-ink">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="space-y-3.5 text-[13px]">
-              <label className="block">
-                <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Title</span>
-                <input
-                  required
-                  value={formTitle}
-                  onChange={e => setFormTitle(e.target.value)}
-                  placeholder="e.g., Price test ($5.95)"
-                  className="h-9 w-full border border-line bg-bg px-3 text-ink outline-none focus:border-brand-accent"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block">
-                  <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Date</span>
-                  <input
-                    required
-                    type="date"
-                    value={formDate}
-                    onChange={e => setFormDate(e.target.value)}
-                    className="num h-9 w-full border border-line bg-bg px-2.5 text-ink outline-none focus:border-brand-accent"
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Category</span>
-                  <select
-                    value={formCategory}
-                    onChange={e => setFormCategory(e.target.value as CalendarCategory)}
-                    className="h-9 w-full border border-line bg-bg px-2.5 text-ink outline-none focus:border-brand-accent"
-                  >
-                    {(Object.keys(CATEGORY_META) as CalendarCategory[]).map(cat => (
-                      <option key={cat} value={cat}>{CATEGORY_META[cat].label}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label className="block">
-                <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Cash-flow amount (+ inflow, − outflow, 0 milestone)</span>
-                <input
-                  type="number"
-                  step="any"
-                  value={formAmount}
-                  onChange={e => setFormAmount(e.target.value)}
-                  className="num h-9 w-full border border-line bg-bg px-3 text-ink outline-none focus:border-brand-accent"
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block font-mono text-[12px] uppercase tracking-wider text-faint">Notes</span>
-                <textarea
-                  rows={2}
-                  value={formNotes}
-                  onChange={e => setFormNotes(e.target.value)}
-                  placeholder="Optional details or expected impact"
-                  className="w-full resize-none border border-line bg-bg px-3 py-2 text-ink outline-none focus:border-brand-accent"
-                />
-              </label>
-            </div>
-            <div className="mt-5 flex items-center justify-between border-t border-line pt-4">
-              {editing.mode === 'edit' && editing.event ? (
-                <button
-                  type="button"
-                  onClick={() => { onDelete(editing.event!.id); setEditing(null) }}
-                  className="inline-flex h-9 items-center gap-1.5 px-2 text-[12.5px] text-bad hover:underline"
-                >
-                  <Trash2 size={13} aria-hidden /> Delete
-                </button>
-              ) : <span />}
-              <div className="flex items-center gap-2">
-                <button type="button" onClick={() => setEditing(null)} className="h-9 border border-line px-3.5 text-[12.5px] text-soft hover:text-ink">Cancel</button>
-                <button type="submit" className="h-9 bg-cta px-4 text-[12.5px] font-medium text-cta-ink hover:opacity-90">
-                  {editing.mode === 'edit' ? 'Save changes' : 'Add event'}
-                </button>
-              </div>
-            </div>
-          </form>
+        <label>Title<input autoFocus required maxLength={200} pattern=".*\S.*" value={formTitle} onChange={e=>setFormTitle(e.target.value)} placeholder="e.g., Price test ($5.95)"/></label>
+        <div className="cal-modal-pair">
+          <label>Date<input required type="date" value={formDate} min="0001-01-01" max="9999-12-31" onChange={e=>setFormDate(e.target.value)}/></label>
+          <label>Category<select value={formCategory} onChange={e=>setFormCategory(e.target.value as CalendarCategory)}>
+            {categories.map(k=><option key={k} value={k}>{CATEGORY_META[k].label}</option>)}
+          </select></label>
         </div>
-      )}
-    </div>
-  )
+        <label>Cash-flow amount (USD)<input required type="number" min="-10000000" max="10000000" step="0.01" aria-describedby="cal-amount-help" value={formAmount} onChange={e=>setFormAmount(e.target.value)}/></label>
+        <p id="cal-amount-help">{editing.event && (editing.event.id.startsWith('seed-')||editing.event.source==='simulator'||editing.event.source==='brief') ?
+          'This entry is excluded from totals. Add a separate event for cash.' : 'Enter a positive inflow, a negative outflow or 0 for a milestone.'}</p>
+        <label>Notes<textarea rows={2} maxLength={2000} value={formNotes} onChange={e=>setFormNotes(e.target.value)} placeholder="Optional details or expected impact"/></label>
+        <div className="cal-modal-actions">
+          {editing.mode==='edit' && editing.event && <button type="button" className="cal-trash" onClick={()=>{onDelete(editing.event!.id);closeEditor()}}>Delete</button>}
+          <button type="button" onClick={closeEditor}>Cancel</button>
+          <button type="submit" className="cal-primary">{editing.mode==='edit'?'Save changes':'Add event'}</button>
+        </div>
+      </form>
+    </dialog>}
+  </div>
 }

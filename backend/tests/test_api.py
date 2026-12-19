@@ -22,9 +22,9 @@ BRIEF = {"session_id": "owner@example.com", "business_name": "Secret Beans", "bu
 CHAT = {"session_id": "owner@example.com", "bot_id": "auto", "message": "Should I hire another barista?", "business_name": "Secret Beans",
         "business_type": "cafe", "current_inputs": EXAMPLE}
 TAKE = {"take": "The numbers are on the table."}
-REPLY = {"reply": "You lose $24.75 a day, so no.", "action_numbers": [2, 99, 2]}
-MEMO = {"memo_title": "Test a small rise", "executive_summary": "You lose $24.75 a day. The gap is $223.35.", "top_hidden_risk_detail": "Costs beat sales.",
-        "action_steps": ["Charge $6.05.", "Cut ads to $40.", "Count sales."]}
+REPLY = {"reply": "You make $80.10 a day.", "action_numbers": [2, 99, 2]}
+MEMO = {"memo_title": "Test a small rise", "executive_summary": "You make $80.10 a day. The gap is $56.10.", "top_hidden_risk_detail": "Staffing capacity is tight.",
+        "action_steps": ["Test $5.39.", "Review ads at $60.", "Count sales."]}
 
 
 @pytest.fixture(autouse=True)
@@ -35,8 +35,9 @@ def clean(monkeypatch):
 
 
 @pytest.fixture
-def client():
-    with TestClient(main.app) as c:
+def client(monkeypatch):
+    monkeypatch.setattr(main.auth, "verify_google_token", lambda token: {"verified": True, "user": {"id": "test-owner"}})
+    with TestClient(main.app, cookies={"__Host-drift-session": "test"}) as c:
         yield c
 
 
@@ -49,9 +50,9 @@ def test_templates_load_straight_into_simulate(client):
 
 def test_simulate_and_compare(client):
     r = client.post("/api/simulate", json=PLAN).json()
-    assert r["net_daily_profit"] == -24.75 and r["plan_label"] == "Plan A - Current" and r["curve_points"]
+    assert r["net_daily_profit"] == 80.1 and r["plan_label"] == "Plan A - Current" and r["curve_points"]
     b = {**PLAN, "plan_label": "Plan B", "inputs": {**EXAMPLE, "avg_price": 6.05}}
-    assert client.post("/api/compare", json={"plan_a": PLAN, "plan_b": b}).json()["delta"]["monthly_profit_delta"] == 4489.5
+    assert client.post("/api/compare", json={"plan_a": PLAN, "plan_b": b}).json()["delta"]["monthly_profit_delta"] == -714.0
 
 
 @pytest.mark.parametrize("bad", [{"avg_price": 0}, {"baseline_price": 1e9}, {"capacity_per_worker": 0}, {"monthly_rent": -1}, {"avg_price": "x"}])
@@ -73,7 +74,8 @@ def test_bot_registry(client):
 ])
 def test_auto_router(client, message, bot_id):
     r = client.post("/api/bots/chat", json={**CHAT, "message": message}).json()
-    assert r["bot_id"] == bot_id and r["role"] == bots.BOTS[bot_id].role and r["reply"] and r["quick_actions"]
+    assert r["bot_id"] == bot_id and r["role"] == bots.BOTS[bot_id].role and r["reply"]
+    assert bool(r["quick_actions"]) == (message != "hello")
 
 
 @pytest.mark.parametrize(("message", "change"), [
@@ -92,8 +94,8 @@ def test_memo_without_an_llm(client):
     assert (r.headers["x-memo-source"], r.headers["x-llm-opinions"]) == ("rules", "0")
     assert set(memo) == {"memo_title", "verdict", "executive_summary", "bot_opinions", "top_hidden_risk", "estimated_monthly_upside", "action_steps"}
     assert [o["bot_id"] for o in memo["bot_opinions"]] == [b.bot_id for b in bots.SPECIALISTS] and len(memo["bot_opinions"]) == 7
-    assert memo["verdict"] == "caution" and len(memo["action_steps"]) == 3 and "999" not in r.text
-    assert memo["estimated_monthly_upside"] == 4489.5  # from the $6.05 test, not from the $11.25 search limit
+    assert memo["verdict"] == "revise" and len(memo["action_steps"]) == 3 and "999" not in r.text
+    assert memo["estimated_monthly_upside"] == 1683.0  # model optimum, not a promised return
 
 
 def test_rules_only_use_engine_numbers():
@@ -166,8 +168,8 @@ def test_llm_council(client, llm, name):
     assert [k for k, *_ in sent] == ["take"] * 7 + ["memo"]
     # Words from the LLM. Verdict, statuses, risk category and total from the engine.
     assert memo["memo_title"] == "Test a small rise" and memo["bot_opinions"][0]["take"] == TAKE["take"]
-    assert (memo["verdict"], memo["top_hidden_risk"]["category"], memo["estimated_monthly_upside"]) == ("caution", "cash_flow_risk", 4489.5)
-    assert memo["bot_opinions"][0]["status"] == "alert"
+    assert (memo["verdict"], memo["top_hidden_risk"]["category"], memo["estimated_monthly_upside"]) == ("revise", "labor_cliff", 1683.0)
+    assert memo["bot_opinions"][0]["status"] == "watch"
     assert TAKE["take"] in sent[-1][2]  # the CFO reads the specialists
     everything = " ".join(text for *_, text in sent)
     assert "Secret Beans" not in everything and "owner@example.com" not in everything and "json_schema" in everything
@@ -209,6 +211,7 @@ def test_llm_chat(client, llm):
     sent = llm("anthropic")
     r = client.post("/api/bots/chat", json={**CHAT, "message": "Secret Beans: should I hire? a@b.com"})
     body = r.json()
+    assert r.headers["x-reply-wording"] == "generated"
     assert r.headers["x-reply-source"] == "anthropic" and body["bot_id"] == "ops_bot" and body["reply"] == REPLY["reply"]
     assert len(body["quick_actions"]) == 1 and set(body["quick_actions"][0]) == {"label", "suggested_inputs"}  # 99 and the repeat are dropped
     assert "Secret Beans" not in sent[0][2] and "a@b.com" not in sent[0][2]
@@ -218,6 +221,7 @@ def test_llm_chat(client, llm):
 def test_llm_chat_falls_back(client, llm, answers):
     llm("anthropic", **answers)
     r = client.post("/api/bots/chat", json=CHAT)
+    assert r.headers["x-reply-wording"] == "fallback"
     assert r.headers["x-reply-source"] == "rules" and "5,000" not in r.text and r.json()["quick_actions"]
 
 
@@ -242,18 +246,20 @@ def test_saving(monkeypatch):
             conn.execute(Path(main.__file__).with_name("schema.sql").read_text())
         conn.execute("truncate public.business_profiles, public.saved_scenarios, public.bot_messages, public.decision_briefs")
         monkeypatch.setenv("DATABASE_URL", url)
-        with TestClient(main.app) as c:
-            c.post("/api/simulate", json=PLAN)
-            c.post("/api/simulate", json={**PLAN, "save": False})
+        with TestClient(main.app, cookies={"__Host-drift-session": "owner-token"}) as c:
+            monkeypatch.setattr(main.auth, "verify_google_token", lambda token: {"verified": True, "user": {"id": "test-owner"}})
+            assert c.get("/health").json()["saving"] is True
+            assert c.post("/api/simulate", json=PLAN).json()["snapshot_saved"] is True
+            assert "snapshot_saved" not in c.post("/api/simulate", json={**PLAN, "save": False}).json()
             c.post("/api/simulate", json={**PLAN, "plan_label": "Plan B", "inputs": {**EXAMPLE, "avg_price": 6.05}})
             c.post("/api/decision-brief", json=BRIEF)
             c.post("/api/bots/chat", json={**CHAT, "business_type": "other", "message": "Secret Beans: hire? a@b.com"})
-        sid = db.anonymize(PLAN["session_id"])
+        sid = db.anonymize("user:test-owner")
         assert conn.execute("select session_id, inputs_json->>'avg_price' from public.business_profiles").fetchall() == [(sid, "6.05")]
         assert [(a, float(b)) for a, b in conn.execute("select plan_label, net_daily_profit from public.saved_scenarios order by created_at")] == [
-            ("Plan A - Current", -24.75), ("Plan B", 124.9)]
+            ("Plan A - Current", 80.1), ("Plan B", 56.3)]
         steps = conn.execute("select step, drift_gap_change from drift_private.drift_bench_trajectories order by step").fetchall()
-        assert [(a, b and float(b)) for a, b in steps] == [(1, None), (2, 149.65)]
+        assert [(a, b and float(b)) for a, b in steps] == [(1, None), (2, -23.8)]
         (stored,) = conn.execute("select memo_json::text from public.decision_briefs").fetchone()
         assert "Secret Beans" not in stored and "owner@" not in stored
         assert conn.execute("select session_id, bot_id, user_message, inputs_snapshot_json->>'avg_price' from public.bot_messages").fetchall() == [
@@ -270,3 +276,50 @@ def test_saving(monkeypatch):
         conn.execute("revoke all on public.saved_scenarios from drift_anon_test")
         conn.execute("revoke all on schema public from drift_anon_test")
         conn.execute("drop role drift_anon_test")
+
+
+def test_extreme_forecast_blocks_actionable_advice(client, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "fake-do-not-use")
+    x = {**EXAMPLE, "avg_price": .01, "baseline_price": 500, "baseline_daily_demand": 100_000, "price_elasticity": 10}
+    reply = client.post("/api/bots/chat", json={**CHAT, "current_inputs": x})
+    assert reply.headers["x-reply-source"] == "rules"
+    assert reply.json()["quick_actions"] == []
+    assert "projection limit" in reply.json()["reply"]
+    memo = client.post("/api/decision-brief", json={**BRIEF, "plan_a_inputs": x})
+    assert memo.headers["x-memo-source"] == "rules"
+    assert memo.json()["verdict"] == "caution"
+    assert memo.json()["estimated_monthly_upside"] == 0
+
+
+@pytest.mark.parametrize("message, expected", [
+    ("Hello", "Ask me about a price change"),
+    ("What is the capital of France?", "I don't have enough model context"),
+    ("Why?", "Which result"),
+    ("What is my break-even?", "requires 108 sales"),
+    ("What is my daily profit?", "$80.10"),
+    ("What if sales drop by 20%?", "from 126 to 101"),
+    ("What if I raise prices by 10% and cut ads by $20?", "multiple changes"),
+    ("What about 15% instead?", "could not identify"),
+])
+def test_direct_questions_are_grounded_and_do_not_offer_unrelated_actions(client, message, expected):
+    response = client.post("/api/bots/chat", json={**CHAT, "message": message})
+    assert response.status_code == 200
+    assert expected.lower() in response.json()["reply"].lower()
+    assert response.json()["quick_actions"] == []
+    assert response.headers["x-reply-source"] == "rules"
+
+
+def test_specific_change_only_offers_requested_action(client):
+    response = client.post("/api/bots/chat", json={**CHAT, "message": "What if I raise prices by 10%?"})
+    assert response.status_code == 200
+    assert response.json()["quick_actions"] == [{"label": "Try price at $6.05", "suggested_inputs": {"avg_price": 6.05}}]
+    assert "$80.10" in response.json()["reply"] and "$56.30" in response.json()["reply"]
+
+def test_write_failure_does_not_acknowledge(client,monkeypatch):
+    monkeypatch.setattr(db,'enabled',lambda:True)
+    monkeypatch.setattr(db,'save_plan',lambda *args:False)
+    assert client.post('/api/simulate',json={**PLAN,'save':True}).json()['snapshot_saved'] is False
+
+def test_direct_and_unavailable_are_distinct(client):
+    assert client.post('/api/bots/chat',json=CHAT).headers['x-reply-wording']=='unavailable'
+    assert client.post('/api/bots/chat',json={**CHAT,'message':'What is my daily profit?'}).headers['x-reply-wording']=='direct'

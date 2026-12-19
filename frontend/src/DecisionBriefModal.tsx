@@ -11,7 +11,7 @@ const RISK: Record<RiskCategory, string> = {
   cash_flow_risk: 'Cash flow', supplier_cost_risk: 'Supplier costs', service_strain: 'Stretched team',
 }
 
-export interface Brief { memo: Memo; business: string; about: string; date: Date }
+export interface Brief { memo: Memo & {origin?:string}; business: string; about: string; date: Date }
 
 export default function DecisionBriefModal({
   brief: { memo, business, about, date },
@@ -72,7 +72,7 @@ export default function DecisionBriefModal({
 
         <header className="border-b-2 border-ink pb-4 print:pb-2">
           <p className="flex flex-wrap justify-between gap-x-6 text-[13px] text-soft print:text-[9pt]">
-            <span>Drift Decision Brief for <strong className="font-semibold text-ink">{business}</strong>, {about}</span>
+            <span>Drift Decision Brief for <strong className="font-semibold text-ink">{business}</strong>, {about}{memo.origin && ' · '+memo.origin}</span>
             <time dateTime={date.toISOString()}>{date.toLocaleDateString('en-US', { dateStyle: 'long' })}</time>
           </p>
           <div className="mt-3 flex flex-wrap items-center justify-between gap-3 print:mt-1.5">

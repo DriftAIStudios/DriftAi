@@ -1,9 +1,17 @@
-import { CalendarPlus, ChevronLeft, Menu, RotateCcw } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import Appearance from "./Appearance"
+import FlightDeck from "./FlightDeck"
+import { CalendarDays, MessageCircle, ArrowRight, ArrowUp, ChartSpline, FilePenLine, Users } from 'lucide-react'
+import { Sky } from './Sky'
+import Onboarding from './Onboarding.tsx'
+import { Ellipsis, CalendarPlus, ChevronLeft, Menu, RotateCcw, SlidersHorizontal, X } from 'lucide-react'
+import { lazy, Suspense, useLayoutEffect, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import * as api from './api.ts'
-import BotBoardDock, { type Entry } from './BotBoardDock.tsx'
+import BotBoardDock, { BotSelector, type Entry, type ReplyBasis } from './BotBoardDock.tsx'
 import BusinessPanel from './BusinessPanel.tsx'
+import BusinessPicker from './BusinessPicker'
 import Composer from './Composer.tsx'
+import { lastBasis } from './supplied'
+import {measuredReturns, resolveFollowUp, recentTurns} from './conversation.ts'
 import CompareStrip from './CompareStrip.tsx'
 import type { Brief } from './DecisionBriefModal.tsx'
 import ErrorBoundary from './ErrorBoundary.tsx'
@@ -31,24 +39,22 @@ import type {
   Simulation,
   Template,
 } from './types.ts'
-import { Pill, gapTone, gapUnclear, usd } from './ui.tsx'
+import { usd } from './ui.tsx'
 
 // Lazy-loaded routes & modals for lean initial landing bundle
 const CalendarView = lazy(() => import('./CalendarView.tsx'))
-const HowItWorksPage = lazy(() => import('./HowItWorksPage.tsx'))
+import HowItWorksPage from './HowItWorksPage.tsx'
 const DecisionBriefModal = lazy(() => import('./DecisionBriefModal.tsx'))
 const NotePage = lazy(() => import('./NotePage.tsx'))
-const SignInPage = lazy(() => import('./SignInPage.tsx'))
 
-const SHORT_NAME: Partial<Record<BusinessType, string>> = { cafe: 'Café', retail_shop: 'Retail Shop', salon_service: 'Salon / Service', fitness_studio: 'Fitness Studio' }
-const EXAMPLE_NAMES: Partial<Record<BusinessType, string>> = { cafe: 'My Café', retail_shop: 'My Shop', salon_service: 'My Salon', fitness_studio: 'My Studio' }
+
 const LINK_TEXT: Record<api.Link, string> = {
-  live: 'Connected to the live Drift API.',
+  live: 'API connected. Each reply identifies its source.',
   reconnecting: 'Connecting to the Drift API…',
   offline: 'Offline — using the built-in local fallback engine.',
 }
 const LINK_LABEL: Record<api.Link, string> = {
-  live: 'Live',
+  live: 'API online',
   reconnecting: 'Reconnecting',
   offline: 'Offline',
 }
@@ -62,23 +68,10 @@ function isoDate(d: Date): string {
   return `${y}-${m}-${day}`
 }
 
-function seedDefaultEvents(): CalendarEvent[] {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = now.getMonth()
-  const at = (day: number) => isoDate(new Date(y, m, Math.min(28, Math.max(1, day))))
-  return [
-    { id: 'seed-rent', date: at(1), title: 'Monthly Lease & Rent', category: 'rent', amount: -3600, notes: 'Auto-drafted baseline fixed cost.', source: 'manual' },
-    { id: 'seed-payroll-1', date: at(15), title: 'Bi-weekly Payroll Run', category: 'payroll', amount: -2400, notes: 'Scheduled core shifts.', source: 'manual' },
-    { id: 'seed-supplier', date: at(18), title: 'Supplier Restock Invoice', category: 'supplier', amount: -980, notes: 'Primary inventory order.', source: 'manual' },
-    { id: 'seed-ads', date: at(20), title: 'Paid Campaign Checkpoint', category: 'marketing', amount: -600, notes: 'Review marginal return on ad spend.', source: 'manual' },
-    { id: 'seed-rev', date: at(25), title: 'Projected Weekly Sales Deposit', category: 'revenue', amount: 5250, notes: 'Card batch settlement estimate.', source: 'manual' },
-  ]
-}
-
 function ViewSkeleton({ label = 'Loading view…' }: { label?: string }) {
   return (
-    <div role="status" aria-label={label} className="mx-auto flex min-h-[60vh] max-w-[1100px] flex-col gap-4 px-5 py-10">
+    <div role="status" aria-live="polite" aria-label={label} className="drift-loading mx-auto flex min-h-[60vh] max-w-[1100px] flex-col gap-4 px-5 py-10">
+      <p className="text-sm font-medium text-soft">{label}</p>
       <div className="h-8 w-56 animate-pulse rounded-lg bg-surface-2" />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="h-24 animate-pulse rounded-xl border border-line bg-panel" />
@@ -95,54 +88,134 @@ interface Results { A: Simulation; B: Simulation; comparison: Comparison }
 
 const isInputs = (x: unknown): x is Inputs => !!x && (Object.keys(engine.LIMITS) as (keyof Inputs)[]).every(k => {
   const v = (x as Inputs)[k]
-  return typeof v === 'number' && v >= engine.LIMITS[k][0] && v <= engine.LIMITS[k][1]
+  return typeof v === 'number' && v >= engine.LIMITS[k][0] && v <= engine.LIMITS[k][1] && (k !== 'capacity_per_worker' || Number.isInteger(v))
 })
-function load(): Doc {
-  const inputs = engine.TEMPLATES[0].inputs
-  const fresh: Doc = { name: 'My Café', type: 'cafe', plans: { A: inputs, B: inputs }, comparing: false, active: 'A' }
+function load(scope: string): Doc {
+  const inputs = Object.fromEntries(Object.entries(engine.LIMITS).map(([k,[min]])=>[k,min])) as unknown as Inputs
+  const fresh: Doc = { name: 'My business', type: 'other', plans: { A: inputs, B: inputs }, comparing: false, active: 'A' }
   try {
-    const old = JSON.parse(localStorage.getItem('drift-plans') ?? 'null') as Doc | null
+    const old = JSON.parse(localStorage.getItem('drift-plans:' + scope) ?? 'null') as Doc | null
     return old && typeof old.name === 'string' && isInputs(old.plans?.A) && isInputs(old.plans?.B) && (old.active === 'A' || old.active === 'B')
       ? { ...fresh, ...old, comparing: old.comparing === true, type: TYPES.includes(old.type) ? old.type : 'other' } : fresh
   } catch { return fresh }
 }
-function loadNotes(): Note[] {
+function loadNotes(scope: string): Note[] {
   try {
-    const old = JSON.parse(localStorage.getItem('drift-notes') ?? '[]') as Note[]
+    const old = JSON.parse(localStorage.getItem('drift-notes:' + scope) ?? '[]') as Note[]
     return Array.isArray(old) ? old.filter(n => n && typeof n.id === 'string' && typeof n.title === 'string' && typeof n.body === 'string' && typeof n.created === 'number' && n.template in NOTE_TEMPLATES)
       .map(n => ({ ...n, done: Array.isArray(n.done) ? n.done : [], enhanced: n.enhanced && typeof n.enhanced.body === 'string' && isInputs(n.enhanced.inputs) ? n.enhanced : null })) : []
   } catch { return [] }
 }
-function loadInitialCalendar(): CalendarEvent[] {
-  const existing = api.readLocalCalendar()
-  if (existing.length > 0) return existing
-  const seeded = seedDefaultEvents()
-  api.writeLocalCalendar(seeded)
-  return seeded
+function loadInitialCalendar(scope: string): CalendarEvent[] {
+  const existing = api.readLocalCalendar(scope)
+  if (existing !== null) return existing.map(e => e.id.startsWith('seed-') && !e.title.startsWith('Example: ') ? {...e, title: 'Example: ' + e.title} : e)
+  return []
 }
-const solve = (p: Plans): Results => ({ A: engine.simulate(p.A), B: engine.simulate(p.B), comparison: engine.compare(p.A, p.B) })
+type Threads = Partial<Record<BotId | 'auto', Entry[]>>
+function loadThreads(scope: string): Threads {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem('drift-threads:' + scope) ?? '{}')
+    if (!raw || typeof raw !== 'object') return {}
+    const out: Threads = {}
+    for (const key of ['auto', ...BOTS.map(b => b.bot_id)] as const) {
+      const entries = (raw as Threads)[key]
+      if (!Array.isArray(entries)) continue
+      out[key] = entries.filter(e => {
+        if (!e || !Number.isFinite(e.id)) return false
+        if (e.basis && (typeof e.basis.plan !== 'string' || !Number.isFinite(e.basis.price) || !Number.isFinite(e.basis.dailyProfit) || !Number.isFinite(e.basis.demand))) return false
+        if (e.from === 'owner') return typeof e.text === 'string'
+        if (e.from === 'notes') return typeof e.reply?.text === 'string' && Array.isArray(e.reply.refs)
+        return e.from === 'bot' && typeof e.reply?.reply === 'string' && typeof e.reply?.role === 'string' &&
+          BOTS.some(b => b.bot_id === e.reply.bot_id) && Array.isArray(e.reply.quick_actions) &&
+          e.reply.quick_actions.every(a => a && typeof a.label === 'string' && a.suggested_inputs && typeof a.suggested_inputs === 'object')
+      }).slice(-80)
+    }
+    return out
+  } catch { return {} }
+}
+const solve = (p: Plans): Results => {
+  const A = engine.simulate(p.A), B = p.A === p.B ? A : engine.simulate(p.B)
+  return { A, B, comparison: engine.compareResults(A, B) }
+}
 
-export default function App() {
-  const [view, setView] = useState<AppView>('landing')
-  const [doc, setDoc] = useState(load)
+export default function App({ scope, signedIn, justCreated=false }: { scope: string; signedIn: boolean; justCreated?:boolean }) {
+  const [view, setView] = useState<AppView>(signedIn ? 'simulator' : 'landing')
+  const [doc, setDoc] = useState(() => load(scope))
   const local = useMemo(() => solve(doc.plans), [doc.plans])
   const [remote, setRemote] = useState<{ plans: Plans; results: Partial<Results> } | null>(null)
+  const pendingKey=(key:PlanKey)=>'drift-unsaved:'+scope+':'+key
+  const [snapshot,setSnapshot]=useState<Partial<Record<PlanKey,string>>>(()=>{
+    try{return Object.fromEntries((['A','B'] as const).filter(k=>localStorage.getItem(pendingKey(k))).map(k=>[k,'Server snapshot unconfirmed']))}catch{return {}}
+  })
+  const [localError,setLocalError]=useState(false)
   const [syncing, setSyncing] = useState(false)
   const results: Results = remote?.plans === doc.plans ? { ...local, ...remote.results } : local
   const [past, setPast] = useState<{ plans: Plans; type: BusinessType }[]>([])
   const [templates, setTemplates] = useState<Template[]>(engine.TEMPLATES)
   const [bots, setBots] = useState(BOTS)
   const [flash, setFlash] = useState<Flash>({ n: 0, changed: new Set() })
-  const [notes, setNotes] = useState(loadNotes)
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(loadInitialCalendar)
+  const [notes, setNotes] = useState(() => loadNotes(scope))
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(() => loadInitialCalendar(scope))
+  const [now,setNow]=useState(()=>new Date())
+  useEffect(()=>{const timer=window.setInterval(()=>setNow(new Date()),60000);return ()=>window.clearInterval(timer)},[])
   const [toast, setToast] = useState<string | null>(null)
+  const [calendarProblem, setCalendarNotice] = useState<string | null>(null)
+  const [calendarCacheError,setCalendarCacheError]=useState(false)
+  const [calendarReadError,setCalendarReadError]=useState(false)
+  const calendarNotice=[
+    calendarCacheError && 'Calendar storage failed in this browser. Keep a separate copy before leaving.',
+    calendarReadError && 'Could not refresh the calendar. Only local entries are shown. Reload when connected.',
+    calendarProblem
+  ].filter(Boolean).join(' ')
   const [openId, setOpenId] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<Note | null>(null)
   const [notSaved, setNotSaved] = useState(false)
+  const [more,setMore]=useState(false)
   const [menu, setMenu] = useState(false)
-  const [tab, setTab] = useState<'numbers' | 'board'>('numbers')
+  const menuOpener=useRef<HTMLButtonElement>(null)
+  const chatTools=useRef<HTMLButtonElement>(null)
+  const mainPane=useRef<HTMLElement>(null)
+  useLayoutEffect(()=>{
+    if(!menu) return
+    const pane=mainPane.current
+    const desktop=window.matchMedia('(min-width:1024px)')
+    function dismiss(){ setMenu(false) }
+    function escape(e:KeyboardEvent) {
+      if(e.key==='Escape') { dismiss(); requestAnimationFrame(()=>menuOpener.current?.focus()) }
+    }
+    if(pane) pane.inert=true
+    document.querySelector<HTMLButtonElement>('aside [aria-label="Close the menu"]')?.focus()
+    desktop.addEventListener('change',dismiss)
+    window.addEventListener('keydown',escape)
+    return ()=>{
+      if(pane) pane.inert=false
+      desktop.removeEventListener('change',dismiss)
+      window.removeEventListener('keydown',escape)
+    }
+  },[menu])
+  const editDialog = useRef<HTMLDialogElement>(null)
+  const [compactCharts,setCompactCharts]=useState(()=>matchMedia('(max-width:1023px)').matches)
+  useEffect(()=>{
+    const media=matchMedia('(max-width:1023px)')
+    const sync=()=>setCompactCharts(media.matches)
+    media.addEventListener('change',sync)
+    return ()=>media.removeEventListener('change',sync)
+  },[])
+  const [mobileChart, setMobileChart] = useState<'price' | 'costs' | 'sales'>('price')
+  const [workspace, setWorkspace] = useState<'dashboard' | 'chat'>('dashboard')
+  // A long setup form or calendar can leave the phone at the bottom of the next view.
+  const planHeading=useRef<HTMLHeadingElement>(null)
+  useLayoutEffect(()=>{
+    if (view!=='simulator' || openId) return
+    window.scrollTo({top:0,behavior:'instant'})
+    if (workspace==='dashboard') planHeading.current?.focus({preventScroll:true})
+  },[view,workspace,openId])
   const [target, setTarget] = useState<BotId | 'auto'>('auto')
-  const [log, setLog] = useState<Entry[]>([])
+  const [historyError,setHistoryError]=useState(false)
+  const [threads, setThreads] = useState<Threads>(() => loadThreads(scope))
+  const [pendingAction, setPendingAction] = useState<QuickAction | null>(null)
+  const reviewDialog = useRef<HTMLDialogElement>(null)
+  const log = threads[target] ?? []
   const [waiting, setWaiting] = useState<BotId | 'auto' | null>(null)
   const [convening, setConvening] = useState(false)
   const [brief, setBrief] = useState<Brief | null>(null)
@@ -156,15 +229,21 @@ export default function App() {
   useEffect(() => {
     void api.getTemplates().then(setTemplates)
     void api.getBots().then(setBots)
-    void api.listCalendarEvents().then(remoteEvents => {
-      if (remoteEvents.length > 0) setCalendarEvents(remoteEvents)
+    let current=true
+    const initial=calendarEvents
+    void api.listCalendarEvents(scope,()=>{ if(current) setCalendarReadError(true) }).then(remoteEvents => {
+      if (!current) return
+      setCalendarEvents(existing=>existing!==initial?existing:remoteEvents.map(e => e.id.startsWith('seed-') && !e.title.startsWith('Example: ') ? {...e, title: 'Example: ' + e.title} : e))
     })
+    return ()=>{current=false}
   }, [])
-  useEffect(() => { try { localStorage.setItem('drift-plans', JSON.stringify(doc)) } catch { /* private browsing */ } }, [doc])
-  useEffect(() => { api.writeLocalCalendar(calendarEvents) }, [calendarEvents])
+  useEffect(() => { try { localStorage.setItem('drift-plans:' + scope, JSON.stringify(doc));setLocalError(false) } catch {setLocalError(true)} }, [doc])
+  useEffect(() => { setCalendarCacheError(!api.writeLocalCalendar(calendarEvents, scope)) }, [calendarEvents,scope])
+  useEffect(() => { try { localStorage.setItem('drift-threads:' + scope, JSON.stringify(threads));setHistoryError(false) } catch {setHistoryError(true)} }, [threads, scope])
+  useEffect(() => { if (pendingAction && !reviewDialog.current?.open) reviewDialog.current?.showModal() }, [pendingAction])
 
   useEffect(() => {
-    try { localStorage.setItem('drift-notes', JSON.stringify(notes)); setNotSaved(false) } catch { setNotSaved(notes.length > 0) }
+    try { localStorage.setItem('drift-notes:' + scope, JSON.stringify(notes)); setNotSaved(false) } catch { setNotSaved(notes.length > 0) }
   }, [notes])
   useEffect(() => {
     if (!deleted) return
@@ -189,27 +268,51 @@ export default function App() {
       ])
         .then(
           ([A, B, comparison]) => {
+            if (stop.signal.aborted) return
             setRemote({ plans, results: { A, ...(B && { B }), ...(comparison && { comparison }) } })
             setSyncing(false)
           },
-          () => { setSyncing(false) },
+          () => { if (!stop.signal.aborted) setSyncing(false) },
         )
     }, 150)
     return () => { clearTimeout(timer); stop.abort() }
   }, [plans, type, comparing])
 
-  const edited = useRef(false)
+  // Capture the edited plan, even when a different tab is selected during debounce.
+  const previousPlans = useRef(plans)
+  const saveTimers = useRef<Partial<Record<PlanKey,number>>>({})
+  useEffect(()=>{
+    if(!justCreated)return
+    try{localStorage.setItem(pendingKey('A'),'1')}catch{setLocalError(true)}
+    setSnapshot(old=>({...old,A:'Snapshot pending…'}))
+    const timer=window.setTimeout(()=>{
+      if(previousPlans.current.A===plans.A)void saveSnapshot('A')
+    },500)
+    return ()=>clearTimeout(timer)
+  },[justCreated])
+  async function saveSnapshot(key:PlanKey){
+    setSnapshot(old=>({...old,[key]:'Snapshot pending…'}))
+    const res=await api.savePlan(key,type,plans[key])
+    if(previousPlans.current[key]!==plans[key])return
+    if(res?.snapshot_saved)try{localStorage.removeItem(pendingKey(key))}catch{setLocalError(true)}
+    setSnapshot(old=>({...old,[key]:res?.snapshot_saved?'Server snapshot saved':'Server snapshot unconfirmed'}))
+  }
   useEffect(() => {
-    if (!edited.current) return
-    const timer = setTimeout(() => { edited.current = false; void api.savePlan(active, type, plans[active]) }, 1500)
-    return () => clearTimeout(timer)
-  }, [plans, type, active])
+    for(const key of ['A','B'] as const) {
+      if(previousPlans.current[key] === plans[key]) continue
+      try{localStorage.setItem(pendingKey(key),'1')}catch{setLocalError(true)}
+      clearTimeout(saveTimers.current[key])
+      setSnapshot(old=>({...old,[key]:'Snapshot pending…'}))
+      saveTimers.current[key] = window.setTimeout(()=>void saveSnapshot(key),1500)
+    }
+    previousPlans.current=plans
+  },[plans,type])
+  useEffect(()=>()=>{Object.values(saveTimers.current).forEach(clearTimeout)},[])
 
   const last = useRef({ what: '', when: 0 })
   const edit = useCallback((what: string, change: (d: Doc) => Doc) => {
     const now = Date.now(), same = what === last.current.what && now - last.current.when < 1000
     last.current = { what, when: now }
-    edited.current = true
     if (!same) setPast(p => [...p.slice(-49), { plans: doc.plans, type: doc.type }])
     setDoc(change)
   }, [doc.plans, doc.type])
@@ -226,25 +329,51 @@ export default function App() {
     edit(`action ${a.label} ${Date.now()}`, merge(a.suggested_inputs))
   }
 
+  function reviewAction(action: QuickAction) {
+    const changed = { ...inputs, ...action.suggested_inputs }
+    if (!Object.keys(action.suggested_inputs).length ||
+        Object.keys(action.suggested_inputs).some(k => !(k in engine.LIMITS)) ||
+        !isInputs(changed) || !Number.isInteger(changed.capacity_per_worker)) {
+      window.alert('This suggestion cannot be applied to the current inputs.')
+      return
+    }
+    setPendingAction(action)
+  }
+  const reviewed = useMemo(() => pendingAction ? engine.simulate({...inputs, ...pendingAction.suggested_inputs}) : null, [pendingAction, inputs])
+  function closeReview() { reviewDialog.current?.close(); setPendingAction(null) }
+
   // Calendar CRUD + optimistic localStorage cache synced with /api/calendar
   function addCalendarEvent(input: CalendarEventInput) {
-    const localEv: CalendarEvent = { id: `ev-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, ...input }
+    const localEv: CalendarEvent = { id: `local-${crypto.randomUUID()}`, ...input, syncState: 'unconfirmed' }
     setCalendarEvents(all => [...all, localEv])
     void api.createCalendarEvent(input, localEv).then(saved => {
-      if (saved && saved.id !== localEv.id) {
-        setCalendarEvents(all => all.map(ev => (ev.id === localEv.id ? saved : ev)))
-      }
+      setCalendarEvents(all => all.map(ev => (ev.id !== localEv.id ? ev : ev === localEv ? saved : {...ev, id:saved.id})))
+      if (saved.syncState === 'unconfirmed') setCalendarNotice('Server save unconfirmed. Keep a separate copy of this event.')
     })
     return localEv
   }
   function updateCalendarEvent(id: string, input: CalendarEventInput) {
-    const updated: CalendarEvent = { id, ...input }
+    const updated: CalendarEvent = { id, ...input, syncState: 'unconfirmed' }
+    if (id.startsWith('local-') || id.startsWith('seed-')) {
+      setCalendarEvents(all => all.map(e => e.id === id ? {...updated, syncState: e.syncState === 'unconfirmed' ? 'unconfirmed' : 'device'} : e))
+      return
+    }
     setCalendarEvents(all => all.map(ev => (ev.id === id ? updated : ev)))
-    void api.updateCalendarEvent(id, input, updated)
+    void api.updateCalendarEvent(id, input, updated).then(saved => {
+      setCalendarEvents(all => all.map(e => e === updated ? saved : e))
+      if (saved.syncState === 'unconfirmed') setCalendarNotice('Server save unconfirmed. Keep a separate copy of this event.')
+    })
   }
   function deleteCalendarEvent(id: string) {
+    const removed = calendarEvents.find(e => e.id === id)
     setCalendarEvents(all => all.filter(ev => ev.id !== id))
-    void api.deleteCalendarEvent(id)
+    if (id.startsWith('local-') || id.startsWith('seed-') || removed?.syncState === 'device') return
+    void api.deleteCalendarEvent(id).then(result => {
+      if (!result.ok && removed) {
+        setCalendarEvents(all => all.some(e => e.id === id) ? all : [...all, removed])
+        setCalendarNotice('Could not confirm deletion on the server. The event was restored; try again when connected.')
+      }
+    })
   }
 
   function scheduleCurrentTest() {
@@ -256,11 +385,11 @@ export default function App() {
       date: isoDate(nextDate),
       title: `Price test: ${usd(testPrice)} (${business})`,
       category: 'decision',
-      amount: Math.round(dailyGain * 14),
+      amount: 0,
       notes: `14-day trial vs. current ${usd(inputs.avg_price)}. Estimated daily gain ${usd(dailyGain)}.`,
       source: 'simulator',
     })
-    setToast(`Scheduled price test (${usd(testPrice)}) to Calendar`)
+    setToast(`Added a calendar reminder for the price test (${usd(testPrice)})`)
   }
 
   function scheduleBriefSteps(memo: Memo) {
@@ -272,7 +401,7 @@ export default function App() {
         date: isoDate(d),
         title: `Brief Step ${idx + 1}: ${memo.memo_title.slice(0, 32)}`,
         category: idx === 1 ? 'marketing' : 'decision',
-        amount: idx === 0 ? Math.round(memo.estimated_monthly_upside / 2) : 0,
+        amount: 0,
         notes: step,
         source: 'brief',
       })
@@ -280,27 +409,58 @@ export default function App() {
     setToast('Added 3 Decision Brief action steps to Calendar')
   }
 
-  const nextId = useRef(0)
-  const say = (entry: { from: 'owner'; text: string } | { from: 'bot'; reply: ChatReply } | { from: 'notes'; reply: NotesReply }) => setLog(l => [...l, { id: nextId.current++, ...entry }])
+  const nextId = useRef(Date.now())
+  const say = (entry: { from: 'owner'; text: string; resolvedQuestion?: string } | { from: 'bot'; reply: ChatReply; basis?: ReplyBasis } | { from: 'notes'; reply: NotesReply }, thread: BotId | 'auto' = target) => {
+    const item = { id: nextId.current++, ...entry }
+    setThreads(all => ({ ...all, [thread]: [...(all[thread] ?? []), item].slice(-80) }))
+  }
+  function selectBot(t: BotId | 'auto') {
+    setMore(false)
+    setTarget(t)
+    setWorkspace('chat')
+    setOpenId(null)
+    setMenu(false)
+  }
   const openNote = notes.find(n => n.id === openId)
-  async function ask(text: string) {
+  async function ask(text: string, thread:BotId|'auto'=target) {
     if (waiting) return
-    setTab('board')
-    say({ from: 'owner', text })
+    setWorkspace('chat')
+    setMenu(false)
+    setTarget(thread)
+    const previous=threads[thread]?.at(-1)
+    const evidence=lastBasis(previous?.from==='bot'?previous.reply:undefined)
+    const prior = [...(threads[thread] ?? [])].reverse().find(e => e.from === 'owner')
+    const prev=prior?.from==='owner'?(prior.resolvedQuestion??prior.text):undefined
+    const measured=measuredReturns(text,prev)
+    const question=measured?prev!:resolveFollowUp(text,prev)
+    say({ from: 'owner', text, resolvedQuestion: question },thread)
+    if(measured){
+      const id=thread==='auto'?'cx_bot':thread
+      say({from:'bot',reply:{bot_id:id,role:bots.find(b=>b.bot_id===id)?.role??'Advisor',reply:measured,source:'reported',quick_actions:[]}},thread)
+      return
+    }
     const written = notes.filter(n => n.title.trim() || linesOf(n.body).length)
-    if (target === 'auto' && written.length && isAboutNotes(text)) return say({ from: 'notes', reply: searchNotes(text, written) })
-    setWaiting(target)
-    const reply = await api.chat(target, text, business, type, inputs, engine.summary(sim))
-    setWaiting(null)
-    say({ from: 'bot', reply })
+    if (thread === 'auto' && written.length && isAboutNotes(text)) return say({ from: 'notes', reply: searchNotes(text, written) },thread)
+    const basis: ReplyBasis = { plan: comparing ? `Plan ${active}` : business, price: inputs.avg_price, dailyProfit: sim.net_daily_profit, demand: sim.demand }
+    const recent = recentTurns(threads[thread] ?? [])   // the thread before this question, so a follow-up makes sense
+    setWaiting(thread)
+    try {
+      const reply = await api.chat(thread, question, business, type, inputs, engine.summary(sim), evidence, recent)
+      if (question !== text && reply.source!=='guidance') reply.reply = `Interpreted as: ${question}\n\n${reply.reply}`
+      say({ from: 'bot', reply, basis:lastBasis(reply)==='plan'?basis:undefined }, thread)
+    } catch {
+      say({ from: 'bot', reply: { bot_id: thread === 'auto' ? 'cfo_bot' : thread, role: bots.find(b => b.bot_id === thread)?.role ?? 'Advisor', reply: 'Could not calculate this response. Try again with a specific question about your numbers.', quick_actions: [] }, basis }, thread)
+    } finally { setWaiting(null) }
   }
   function recipe(id: RecipeId) {
-    setTab('board')
+    setWorkspace('chat')
+    setMenu(false)
     say({ from: 'owner', text: RECIPES.find(r => r.id === id)!.name })
     say({ from: 'notes', reply: runRecipe(id, notes, openNote, inputs) })
   }
   function go(id: string | null) {
     setOpenId(id)
+    setWorkspace('dashboard')
     setView('simulator')
     setMenu(false)
     setNotes(all => all.filter(n => n.id === id || n.title.trim() || n.body.trim()))
@@ -309,6 +469,7 @@ export default function App() {
     const note: Note = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, title: '', body: '', template: 'quick', created: Date.now(), done: [], enhanced: null }
     setNotes(all => [...all.filter(n => n.title.trim() || n.body.trim()), note])
     setOpenId(note.id)
+    setWorkspace('dashboard')
     setView('simulator')
     setMenu(false)
   }
@@ -327,68 +488,25 @@ export default function App() {
     try { localStorage.setItem('drift-theme', theme) } catch { /* private browsing */ }
     setLight(!light)
   }
-  function handleStart(preset?: BusinessType, targetBot?: BotId) {
-    if (preset) {
-      const found = templates.find(t => t.business_type === preset)
-      if (found) {
-        edit('template', d => ({
-          ...d,
-          type: found.business_type,
-          plans: { A: found.inputs, B: found.inputs },
-          name: EXAMPLE_NAMES[found.business_type] ?? d.name,
-        }))
-      }
-    }
-    if (targetBot) {
-      setTarget(targetBot)
-      setTab('board')
-    }
-    setOpenId(null)
-    setView('simulator')
-  }
-
   // Dedicated standalone views wrapped in ErrorBoundary + Suspense
   if (view === 'landing') {
     return (
       <ErrorBoundary fallbackTitle="Could not render the landing page">
         <LandingPage
-          templates={templates}
-          bots={bots}
-          sim={sim}
+          bots={BOTS}
           light={light}
           onToggleTheme={toggleTheme}
-          onStart={handleStart}
+          onStart={() => go(null)}
           onNavigate={setView}
-          linkStatus={link}
         />
       </ErrorBoundary>
     )
   }
-  if (view === 'signin') {
-    return (
-      <ErrorBoundary fallbackTitle="Could not load Sign In">
-        <Suspense fallback={<ViewSkeleton label="Loading sign in…" />}>
-          <SignInPage
-            light={light}
-            onToggleTheme={toggleTheme}
-            onBack={() => setView('landing')}
-            onSuccess={() => {
-              void api.listCalendarEvents().then(remoteEvents => {
-                if (remoteEvents.length > 0) setCalendarEvents(remoteEvents)
-              })
-              setView('simulator')
-            }}
-            sim={sim}
-          />
-        </Suspense>
-      </ErrorBoundary>
-    )
-  }
-  if (view === 'how-it-works') {
+  if (view === 'how-it-works'||view === 'questions') {
     return (
       <ErrorBoundary fallbackTitle="Could not load How It Works">
         <Suspense fallback={<ViewSkeleton label="Loading methodology page…" />}>
-          <HowItWorksPage onBack={() => setView('landing')} onNavigate={setView} />
+          <HowItWorksPage questions={view==='questions'} onBack={() => setView('landing')} onNavigate={setView} />
         </Suspense>
       </ErrorBoundary>
     )
@@ -399,24 +517,27 @@ export default function App() {
         <Suspense fallback={<ViewSkeleton label="Loading cash-flow calendar…" />}>
           <CalendarView
             events={calendarEvents}
+            notice={calendarNotice}
             onAdd={addCalendarEvent}
             onUpdate={updateCalendarEvent}
             onDelete={deleteCalendarEvent}
-            onBack={() => setView('simulator')}
+            onBack={() => go(null)}
           />
         </Suspense>
       </ErrorBoundary>
     )
   }
 
-  const pill = (on: boolean) => `h-8 shrink-0 whitespace-nowrap rounded-lg border px-3 text-[12.5px] transition-colors pointer-coarse:h-10 ${on ? 'border-rail bg-surface-2 text-ink' : 'border-transparent text-soft hover:bg-surface-1 hover:text-ink'}`
+  const date=isoDate(now)
+  const agenda=calendarEvents.filter(e=>!e.id.startsWith('seed-')&&e.date===date)
+  const lastQuestion=Object.entries(threads).flatMap(([id,entries])=>entries.flatMap(entry=>entry.from==='owner'?[{id:id as BotId|'auto',text:entry.text,key:entry.id}]:[])).sort((a,b)=>b.key-a.key)[0]
   const bot = bots.find(b => b.bot_id === target)
   const linkBadgeTone = link === 'live' ? 'border-peak/30 bg-good-bg text-peak' : link === 'reconnecting' ? 'border-warn/30 bg-warn-bg text-warn' : 'border-line bg-surface-1 text-faint'
   const linkDotTone = link === 'live' ? 'bg-peak' : link === 'reconnecting' ? 'bg-warn animate-pulse' : 'bg-faint'
 
   return (
-    <ErrorBoundary fallbackTitle="Simulator encountered an error">
-      <div className="grid min-h-dvh grid-cols-1 lg:h-dvh lg:grid-cols-[minmax(0,1fr)_340px] xl:grid-cols-[238px_minmax(0,1fr)_350px]">
+    <ErrorBoundary fallbackTitle="Workspace encountered an error">
+      <div data-chat={workspace==="chat"} className="drift-workspace grid min-h-dvh grid-cols-1 lg:h-dvh lg:grid-cols-[288px_minmax(0,1fr)]">
         <Sidebar
           notes={notes}
           openId={openId}
@@ -426,88 +547,123 @@ export default function App() {
           light={light}
           onTheme={toggleTheme}
           shown={menu}
-          onHide={() => setMenu(false)}
+          onHide={() => {setMenu(false); requestAnimationFrame(()=>menuOpener.current?.focus())}}
           calendarCount={calendarEvents.length}
+          isDashboard={workspace === 'dashboard'}
+          team={workspace === 'chat' && <BotSelector bots={bots} target={workspace === 'chat' ? target : null} onTarget={selectBot}
+            previews={Object.fromEntries(Object.entries(threads).map(([id, entries]) => { const last = entries[entries.length - 1]; return [id, last?.from === 'bot' ? last.reply.reply : last?.from === 'owner' ? last.text : ''] }))} />}
         />
 
-        <main className="relative flex min-w-0 flex-col lg:min-h-0">
-          <header className="flex flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-line bg-bg px-4 py-2">
-            <button type="button" onClick={() => setMenu(true)} aria-label="Open the menu" className="-ml-2 grid size-10 place-items-center rounded-lg text-soft hover:text-ink xl:hidden"><Menu size={18} /></button>
-            {openNote ? (
-              <button type="button" onClick={() => go(null)} className={`${pill(false)} flex items-center gap-1 pl-2`}><ChevronLeft size={15} aria-hidden /> Simulator</button>
-            ) : (
-              <div role="group" aria-label="Start from an example business" className="scroll-thin order-last flex w-full gap-0.5 overflow-x-auto 2xl:order-none 2xl:w-auto">
-                {templates.map(t => (
-                  <button key={t.business_type} type="button" aria-pressed={type === t.business_type} className={pill(type === t.business_type)}
-                    onClick={() => edit('template', d => ({ ...d, type: t.business_type, plans: { A: t.inputs, B: t.inputs }, name: Object.values(EXAMPLE_NAMES).includes(d.name) ? EXAMPLE_NAMES[t.business_type] ?? d.name : d.name }))}>
-                    {SHORT_NAME[t.business_type] ?? t.name}
-                  </button>
-                ))}
-                <button type="button" aria-pressed={type === 'other'} className={pill(type === 'other')} title="Keeps the numbers you have entered" onClick={() => edit('template', d => ({ ...d, type: 'other' }))}>Other</button>
+        <main ref={mainPane} className="relative flex min-w-0 flex-col lg:min-h-0">
+          <div className="workspace-mobile-frame" onKeyDown={e=>{
+            if(e.key==='Escape' && workspace==='chat' && more) {setMore(false);chatTools.current?.focus()}
+          }}><header className="workspace-topbar">
+            <div className="workspace-heading">
+              <button type="button" ref={menuOpener} aria-expanded={menu} onClick={() => setMenu(true)} aria-label="Open the left sidebar" className="workspace-icon workspace-menu"><Menu size={20} /></button>
+              <div className="min-w-0">
+                {workspace === 'chat' ? <div className="flex items-center gap-3"><button type="button" aria-label="Back to workspace" onClick={() => {setWorkspace('dashboard');setMore(false)}} className="workspace-icon"><ChevronLeft size={20} /></button><div><p className="text-xs text-faint">Advisory conversation</p><h1 className="workspace-title">{bot?.role ?? 'Auto-route'}</h1></div></div> : openNote ? <button type="button" onClick={() => go(null)} className="flex items-center gap-1 text-sm text-soft hover:text-ink"><ChevronLeft size={16} /> Workspace</button> : <>
+                  <p className="text-xs text-faint">Plan workspace</p>
+                  <h1 tabIndex={-1} ref={planHeading} className="workspace-title break-all">{doc.name.trim() || 'My business'}</h1>
+                </>}
               </div>
-            )}
-            <div className="ml-auto flex items-center gap-2">
-              <span
-                role="status"
-                title={LINK_TEXT[link]}
-                className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[12px] sm:inline-flex ${linkBadgeTone}`}
-              >
-                <span className={`size-1.5 rounded-full ${linkDotTone}`} />
-                {syncing && link === 'live' ? 'Syncing…' : LINK_LABEL[link]}
+              <span role="status" title={LINK_TEXT[link]} className={`ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] ${linkBadgeTone}`}>
+                <span className={`size-1.5 rounded-full ${linkDotTone}`} />{syncing && link === 'live' ? 'Syncing…' : LINK_LABEL[link]}
               </span>
-              {!openNote && (
-                <button
-                  type="button"
-                  onClick={scheduleCurrentTest}
-                  title="Schedule the suggested price test to your Calendar"
-                  className="hidden h-8 items-center gap-1.5 rounded-lg border border-line bg-surface-1 px-2.5 text-[12px] text-soft transition-colors hover:border-rail hover:text-ink md:inline-flex"
-                >
-                  <CalendarPlus size={13} aria-hidden /> Schedule
-                </button>
-              )}
-              <button type="button" onClick={undo} disabled={!past.length} className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] text-soft hover:text-ink disabled:opacity-40 pointer-coarse:h-10"><RotateCcw size={13} aria-hidden /> Undo</button>
-              <span className="hidden sm:block"><Pill tone={gapTone(sim)}>
-                <span className="num">{gapUnclear(sim) ? 'Best price unclear' : gapTone(sim) === 'good' ? 'At your best price' : `${usd(-sim.drift_gap)}/day left on table`}</span>
-              </Pill></span>
-              {!openNote && <div role="group" aria-label="View" className="flex rounded-lg border border-line bg-surface-1 p-0.5">
-                {[false, true].map(c => (
-                  <button key={String(c)} type="button" aria-pressed={comparing === c} onClick={() => setDoc(d => ({ ...d, comparing: c, active: c ? 'B' : 'A' }))}
-                    className={`h-7 rounded-md px-2.5 text-[12px] pointer-coarse:h-9 ${comparing === c ? 'bg-surface-3 text-ink' : 'text-soft hover:text-ink'}`}>{c ? 'Compare A vs. B' : 'Single Plan'}</button>
-                ))}
-              </div>}
+              {workspace==='chat' && <button ref={chatTools} type="button" className="workspace-icon chat-tools" aria-label="Chat options" aria-expanded={more} onClick={()=>setMore(v=>!v)}><Ellipsis size={20}/></button>}
+            </div>
+            <div className="workspace-toolbar" data-expanded={more}>
+              <button type="button" className="workspace-secondary toolbar-more" aria-expanded={more} onClick={()=>setMore(v=>!v)}>{more?'Fewer actions':'More actions'}</button>
+              {workspace === 'dashboard' && !openNote && <>
+                <BusinessPicker compact allowOther value={type} templates={templates} onChange={chosen => {
+                    if (chosen === type) return
+                    const t = templates.find(item => item.business_type === chosen)
+                    if (t) edit('template', d => ({ ...d, type: t.business_type }))
+                    else edit('template', d => ({ ...d, type: 'other' }))
+                  }}/>
+                <div role="group" aria-label="View" className="workspace-segment">
+                  {[false, true].map(c => <button key={String(c)} type="button" aria-pressed={comparing === c} onClick={() => setDoc(d => ({ ...d, comparing: c, active: c ? 'B' : 'A' }))}>{c ? 'Compare' : 'Single plan'}</button>)}
+                </div>
+              </>}
+              {workspace === 'chat' && log.length > 0 && <button type="button" className="workspace-secondary" disabled={!!waiting} onClick={() => { if (window.confirm('Start a new conversation with this specialist?')) setThreads(previous => ({ ...previous, [target]: [] })) }}>New chat</button>}
+              <button type="button" onClick={undo} disabled={!past.length} className="workspace-secondary" title="Undo last change"><RotateCcw size={15} aria-hidden /> <span>Undo</span></button>
+              {workspace === 'dashboard' && !openNote && <button type="button" onClick={scheduleCurrentTest} title="Schedule the suggested price test" className="workspace-secondary"><CalendarPlus size={15} aria-hidden /> <span>Schedule</span></button>}
+              {workspace === 'dashboard' && <button type="button" className="workspace-secondary workspace-ask-team" onClick={() => selectBot('auto')}>Ask team</button>}
+              <button type="button" onClick={() => editDialog.current?.showModal()} className="workspace-primary"><SlidersHorizontal size={16} aria-hidden /> Edit numbers</button>
             </div>
           </header>
-
-          <div className="scroll-thin flex flex-1 flex-col gap-3 px-3 pb-6 pt-3 sm:px-4 lg:min-h-0 lg:overflow-y-auto lg:pb-28">
-            {openNote ? (
+          {!openNote && workspace==='chat' && <div className="workspace-mobile-advisors shrink-0 border-b border-line px-3 lg:hidden">
+            <BotSelector bots={bots} target={workspace === 'chat' ? target : null} onTarget={selectBot} compact />
+          </div>}</div>
+          {historyError&&<p role="alert">Conversation history could not be saved on this device.</p>}
+          <div className={`workspace-scroll scroll-thin flex min-w-0 flex-1 flex-col lg:min-h-0 lg:overflow-y-auto ${workspace === 'chat' ? 'workspace-chat-scroll' : ''}`}>
+            {workspace === 'chat' ? (
+              <BotBoardDock key={target} bots={bots} log={log} waiting={waiting} target={target} inputs={inputs} planName={comparing ? `Plan ${active}` : 'your plan'} ask={t => void ask(t)} onAction={reviewAction} onOpenNote={go} status={LINK_TEXT[link]} />
+            ) : openNote ? (
               <Suspense fallback={<ViewSkeleton label="Loading note…" />}>
                 <NotePage key={openNote.id} note={openNote} inputs={inputs} onChange={c => changeNote(openNote.id, c)} onEnhance={() => changeNote(openNote.id, { enhanced: { body: openNote.body, inputs, type } })}
                   onDelete={() => { setDeleted(openNote); setNotes(all => all.filter(n => n.id !== openNote.id)); setOpenId(null) }}
                   onTry={c => applyAction({ label: 'note', suggested_inputs: c })} onLoadNumbers={i => applyAction({ label: 'note', suggested_inputs: i })} />
               </Suspense>
             ) : (
-              <>
+              <div className="workspace-content">
+                <div className="desk">
+                  <Sky/>
+                  <section className="ask-hub">
+                    <div className="ask-heading"><div>
+                      <h2>What would you like to know?</h2>
+                      <p>Ask about Plan {active} or choose a specialist below.</p></div></div>
+                    <form onSubmit={e=>{
+                       e.preventDefault()
+                       const box=e.currentTarget
+                       const q=String(new FormData(box).get('question')||'').trim()
+                       if(!q||waiting)return
+                       box.reset()
+                       void ask(q,'auto')
+                    }}>
+                      <input name="question" aria-label="Ask the advisory team" maxLength={1000} required placeholder="Ask about your plan…"/>
+                      <button disabled={!!waiting} aria-label="Ask a question"><ArrowUp size={22}/></button>
+                    </form>
+                    <div className="ask-options">
+                      <button disabled={!!waiting} onClick={()=>void ask('What if I raise prices by 10%?','analyst_bot')}><ChartSpline/>Test a 10% price rise</button>
+                      <button disabled={!!waiting} onClick={()=>void ask('How could I improve customer retention without changing prices?','cx_bot')}><Users/>Retention ideas</button>
+                    </div>
+                  </section>
+                  <div className="team-launch"><BotSelector bots={bots} target={null} onTarget={selectBot} compact /></div>
+                </div>
+                <div className="crew-tools"><Appearance bots={bots}/><FlightDeck/></div>
+                <section className="daybook">
+                    <div><h2>Today</h2><time dateTime={date}>{now.toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric'})}</time></div>
+                    <button onClick={()=>setView('calendar')}><i className="tile tone1"><CalendarDays/></i><span><strong>{agenda.length?agenda.length+' on this device':"View calendar"}</strong><small>{calendarNotice||agenda[0]?.title||'No events here today'}</small></span><ArrowRight/></button>
+                    {lastQuestion?<button onClick={()=>selectBot(lastQuestion.id)}><i className="tile tone2"><MessageCircle/></i><span><strong>Recent question</strong><small>{lastQuestion.text}</small></span><ArrowRight/></button>:
+                    <button onClick={newNote}><i className="tile tone0"><FilePenLine/></i><span><strong>Write a note</strong><small>{notes.length?notes.length+' notes on this device':'Capture an idea for later'}</small></span><ArrowRight/></button>}
+                  </section>
+                <div className="model-heading"><h2>Plan {active} at a glance</h2><span>Modeled estimates · USD</span></div>
+                {(localError||snapshot[active])&&<p role="status" className="save-state">{localError?'Browser save failed. ':''}{snapshot[active]} {snapshot[active]==='Server snapshot unconfirmed'&&<button onClick={()=>void saveSnapshot(active)}>Retry save</button>}</p>}
                 {comparing && (
                   <p className="flex items-center gap-2 px-1 text-[13px] text-soft"><span className="size-2.5 rounded-full" style={{ background: active === 'A' ? 'var(--plan-a)' : 'var(--plan-b)' }} />Showing Plan {active}, the one you are editing</p>
                 )}
                 <KpiStrip m={sim} flash={flash} />
                 <Alerts m={sim} />
                 {comparing && <CompareStrip delta={results.comparison.delta} />}
-                <section aria-labelledby="curve" className="rounded-[16px] border border-line bg-panel p-4">
-                  <h2 id="curve" className="mb-3 text-[14px] font-medium">Daily profit at every price</h2>
-                  <SimulationChart active={active} plans={(comparing ? ['A', 'B'] as const : ['A'] as const).map(key => ({ key, price: plans[key].avg_price, usualPrice: plans[key].baseline_price, sensitivity: plans[key].price_elasticity, sim: results[key] }))} />
-                </section>
-                <div className="@container">
-                  <div className="grid gap-3 @min-[620px]:grid-cols-2">
-                    <MoneyFlow m={sim} ads={inputs.daily_ad_spend} />
-                    <SalesSwing inputs={inputs} demand={sim.demand} />
-                  </div>
+                <div className="workspace-analytics-tabs" role="group" aria-label="Chart view">
+                  {([['price','Profit by price'],['costs','Costs'],['sales','Sales sensitivity']] as const).map(([id,label]) => <button key={id} type="button" aria-pressed={mobileChart === id} onClick={() => setMobileChart(id)}>{label}</button>)}
                 </div>
-              </>
+                <div className="@container"><div className="workspace-analytics" data-mobile-chart={mobileChart}>
+                <section aria-labelledby="curve" className="workspace-card workspace-chart">
+                  <h2 id="curve" className="workspace-card-title">Profit by price</h2>
+                  {(!compactCharts||mobileChart==='price') && <SimulationChart active={active} plans={(comparing ? ['A', 'B'] as const : ['A'] as const).map(key => ({ key, price: plans[key].avg_price, usualPrice: plans[key].baseline_price, sensitivity: plans[key].price_elasticity, sim: results[key] }))} />}
+                </section>
+                <div className="workspace-secondary-charts">
+                  <div className="workspace-cost-chart"><MoneyFlow m={sim} ads={inputs.daily_ad_spend} /></div>
+                  <div className="workspace-sales-chart">{(!compactCharts||mobileChart==='sales') && <SalesSwing inputs={inputs} demand={sim.demand} />}</div>
+                </div>
+                </div></div>
+                <Onboarding />
+              </div>
             )}
           </div>
 
-          <div className="no-print pointer-events-none inset-x-0 bottom-0 z-30 bg-linear-to-t from-bg from-55% to-transparent px-3 pb-3 pt-6 *:pointer-events-auto max-lg:fixed lg:absolute lg:px-4 lg:pb-4">
+          {(workspace === 'chat' || openNote || toast || deleted || notSaved) && <div className="no-print pointer-events-none inset-x-0 bottom-0 z-30 bg-linear-to-t from-bg from-55% to-transparent px-3 pb-3 pt-6 *:pointer-events-auto max-lg:fixed lg:absolute lg:px-4 lg:pb-4">
             {toast && (
               <p role="status" className="pop mx-auto mb-2 flex w-fit items-center gap-3 rounded-lg border border-rail bg-surface-2 px-4 py-2 text-[12.5px] text-ink shadow-xl">
                 {toast}
@@ -516,27 +672,33 @@ export default function App() {
             )}
             {deleted && <p role="status" className="pop mx-auto mb-2 flex w-fit items-center gap-3 rounded-full bg-cta px-4 text-[13px] text-cta-ink">Note deleted <button type="button" onClick={() => { setNotes(all => [...all, deleted]); setOpenId(deleted.id); setDeleted(null) }} className="h-10 font-semibold underline underline-offset-4">Undo</button></p>}
             {notSaved && <p role="alert" className="mx-auto mb-2 w-fit rounded-full bg-bad-bg px-4 py-2 text-[13px] text-bad">Your browser is not saving notes. Copy anything you need before closing this page.</p>}
-            <Composer placeholder={bot ? `Ask the ${bot.role}` : notes.length ? 'Ask about your numbers or notes' : 'Ask anything about your business'} busy={!!waiting} onAsk={t => void ask(t)} onRecipe={recipe} />
-          </div>
+            {(workspace === 'chat' || openNote) && <Composer key={target} placeholder={bot ? `Message ${bot.name}` : 'Ask about your business or notes'} busy={!!waiting} onAsk={t => void ask(t)} onRecipe={recipe} />}
+          </div>}
         </main>
 
-        <aside className={`flex min-w-0 flex-col border-line bg-bg max-lg:border-t lg:min-h-0 lg:border-l ${tab === 'board' ? 'max-lg:fixed max-lg:inset-0 max-lg:z-20 max-lg:pb-[84px]' : 'max-lg:pb-[84px]'}`}>
-          <div role="tablist" aria-label="Side panel" className="mx-4 my-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-lg border border-line bg-surface-1 p-1">
-            {([['numbers', 'Edit numbers'], ['board', 'Ask the board']] as const).map(([t, name]) => (
-              <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className={`h-8 rounded-md text-[12.5px] font-medium pointer-coarse:h-10 ${tab === t ? 'bg-surface-3 text-ink' : 'text-soft hover:text-ink'}`}>{name}</button>
-            ))}
+        <dialog ref={editDialog} aria-labelledby="edit-numbers-title" className="workspace-drawer" onClick={e => { if (e.target === e.currentTarget) { const r = e.currentTarget.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right) e.currentTarget.close() } }}>
+          <div className="workspace-drawer-header"><h2 id="edit-numbers-title" className="text-lg font-semibold">Edit numbers</h2><button type="button" onClick={() => editDialog.current?.close()} aria-label="Close number editor" className="workspace-icon"><X size={20} /></button></div>
+          <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5">
+            <BusinessPanel name={doc.name} onName={name => setDoc(d => ({ ...d, name }))} inputs={inputs} onChange={(k, v) => edit(`${active} ${k}`, merge({ [k]: v }))}
+              comparing={comparing} active={active} onActive={p => setDoc(d => ({ ...d, active: p }))} onCopy={() => edit(`copy ${Date.now()}`, d => ({ ...d, plans: { A: d.plans.A, B: d.plans.A } }))}
+              convening={convening} onConvene={() => { editDialog.current?.close(); void convene() }} />
           </div>
-          {tab === 'numbers' ? (
-            <div className="scroll-thin min-h-0 flex-1 px-4 lg:overflow-y-auto">
-              <BusinessPanel name={doc.name} onName={name => setDoc(d => ({ ...d, name }))} inputs={inputs} onChange={(k, v) => edit(`${active} ${k}`, merge({ [k]: v }))}
-                comparing={comparing} active={active} onActive={p => setDoc(d => ({ ...d, active: p }))} onCopy={() => edit(`copy ${Date.now()}`, d => ({ ...d, plans: { A: d.plans.A, B: d.plans.A } }))}
-                convening={convening} onConvene={() => void convene()} />
-            </div>
-          ) : (
-            <BotBoardDock bots={bots} log={log} waiting={waiting} target={target} onTarget={setTarget} inputs={inputs} planName={comparing ? `Plan ${active}` : 'your plan'} ask={t => void ask(t)} onAction={applyAction}
-              onOpenNote={id => { go(id); if (innerWidth < 1024) setTab('numbers') }} status={LINK_TEXT[link]} />
-          )}
-        </aside>
+        </dialog>
+        <dialog ref={reviewDialog} onCancel={() => setPendingAction(null)} onClose={() => setPendingAction(null)} aria-labelledby="review-action-title" className="workspace-review">
+          {pendingAction && reviewed && <div>
+            <div className="flex items-start justify-between gap-3"><div><p className="text-xs text-soft">Preview · {comparing ? `Plan ${active}` : business}</p><h2 id="review-action-title" className="mt-1 text-xl font-semibold">{pendingAction.label}</h2></div><button type="button" onClick={closeReview} aria-label="Close preview" className="workspace-icon"><X size={18}/></button></div>
+            <p className="mt-3 text-sm text-soft">Recalculated using your current plan. Nothing has changed yet.</p>
+            <dl className="workspace-review-grid mt-4">
+              <div><dt>Daily profit</dt><dd>{usd(sim.net_daily_profit)} <span>→</span> {usd(reviewed.net_daily_profit)}</dd><small className={reviewed.net_daily_profit >= sim.net_daily_profit ? 'text-good' : 'text-bad'}>{usd(reviewed.net_daily_profit - sim.net_daily_profit)} difference</small></div>
+              <div><dt>Daily sales</dt><dd>{sim.demand.toLocaleString()} <span>→</span> {reviewed.demand.toLocaleString()}</dd></div>
+              <div><dt>Workers</dt><dd>{sim.workers_needed} <span>→</span> {reviewed.workers_needed}</dd></div>
+              <div><dt>Monthly profit</dt><dd>{usd(sim.monthly_net_profit,0)} <span>→</span> {usd(reviewed.monthly_net_profit,0)}</dd></div>
+            </dl>
+            <Alerts m={reviewed}/>
+            <p className="mt-3 text-xs text-faint">Modeled outcome, not a forecast. You can undo the change.</p>
+            <div className="mt-5 flex justify-end gap-2"><button type="button" className="workspace-secondary" onClick={closeReview}>Cancel</button><button type="button" className="workspace-primary" disabled={reviewed.warnings.includes('demand_projection_capped')} onClick={() => { applyAction(pendingAction); closeReview() }}>Apply to {comparing ? `Plan ${active}` : 'plan'}</button></div>
+          </div>}
+        </dialog>
         {brief && (
           <Suspense fallback={null}>
             <DecisionBriefModal brief={brief} bots={bots} onClose={() => setBrief(null)} onScheduleBrief={scheduleBriefSteps} />

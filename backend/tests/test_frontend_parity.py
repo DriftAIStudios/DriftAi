@@ -56,3 +56,41 @@ def test_offline_engine_and_bots_match(monkeypatch):
         for k, message in enumerate(MESSAGES):
             want = asyncio.run(bots.chat(ids[(n + k) % len(ids)], message, x))[0].model_dump()
             assert got["chats"][k] == want, (message, CASES[n])
+
+
+def test_extreme_forecast_safety_parity():
+    x = {**CASES[0], "avg_price": .01, "baseline_price": 500, "baseline_daily_demand": 100_000, "price_elasticity": 10}
+    script = """
+const {simulate} = await import(process.argv[1] + '/fallbackEngine.ts')
+const {chat,council} = await import(process.argv[1] + '/fallbackBots.ts')
+const x = JSON.parse(await new Response(process.stdin).text())
+console.log(JSON.stringify({simulation:simulate(x), chat:chat('finance_bot','raise prices by 10%',x), memo:council(x)}))
+"""
+    run = subprocess.run(["node", "--input-type=module", "-e", script, str(SRC)], input=json.dumps(x), capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    got = json.loads(run.stdout)
+    i = Inputs(**x)
+    assert got["simulation"] == simulate(i)
+    assert got["chat"] == asyncio.run(bots.chat("finance_bot", "raise prices by 10%", i))[0].model_dump()
+    assert got["memo"] == asyncio.run(bots.council(i))[0].model_dump()
+
+
+def test_direct_question_parity_and_contextual_followups():
+    messages = ["Hello", "What is my break-even?", "What is my daily profit?",
+                "What if sales drop by 20%?", "What if I raise prices by 10% and cut ads by $20?",
+                "What is the capital of France?", "Why?", "What about 15% instead?", "What if I raise prices by 10%?"]
+    script = """
+const {chat} = await import(process.argv[1] + '/fallbackBots.ts')
+const {resolveFollowUp} = await import(process.argv[1] + '/conversation.ts')
+const {x,messages} = JSON.parse(await new Response(process.stdin).text())
+const q = resolveFollowUp('What about 15% instead?', 'What if I raise prices by 10%?')
+const q2 = resolveFollowUp('And 20%?', q)
+console.log(JSON.stringify({ replies: messages.map(m => chat('auto',m,x)), q, q2, unchanged: resolveFollowUp('What about 15% instead?', 'Hello') }))
+"""
+    run = subprocess.run(["node", "--input-type=module", "-e", script, str(SRC)], input=json.dumps({"x": CASES[0], "messages": messages}), capture_output=True, text=True, timeout=60)
+    assert run.returncode == 0, run.stderr
+    got = json.loads(run.stdout)
+    assert got["q"] == "What if I raise prices by 15%?"
+    assert got["q2"] == "What if I raise prices by 20%?"
+    assert got["unchanged"] == "What about 15% instead?"
+    assert got["replies"] == [asyncio.run(bots.chat("auto", m, Inputs(**CASES[0]), allow_llm=False))[0].model_dump() for m in messages]

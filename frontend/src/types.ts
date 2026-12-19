@@ -18,7 +18,7 @@ export interface Template { business_type: BusinessType; name: string; unit: str
 
 export interface CurvePoint { price: number; demand: number; workers: number; revenue: number; total_cost: number; net_profit: number }
 export interface LaborCliff { price: number; workers_below: number; workers_above: number; profit_jump: number }
-export type Warning = 'price_below_unit_cost' | 'break_even_above_team_capacity' | 'optimal_price_at_search_limit'
+export type Warning = 'price_below_unit_cost' | 'break_even_above_team_capacity' | 'optimal_price_at_search_limit' | 'demand_projection_capped'
 
 /** One plan's numbers, without the chart data. */
 export interface Metrics {
@@ -59,7 +59,8 @@ export type BotId = SpecialistId | 'cfo_bot'
 export interface Bot { bot_id: BotId; name: string; role: string; color: string; icon: string; focus: string }
 
 export interface QuickAction { label: string; suggested_inputs: Partial<Inputs> }
-export interface ChatReply { bot_id: BotId; role: string; reply: string; quick_actions: QuickAction[] }
+export type ReplySource = 'supplied' | 'evidence' | 'clarify' | 'purchases' | 'reported' | 'guidance' | "device-model" | "server-model" | "ai-wording" | "server-unknown"
+export interface ChatReply { bot_id: BotId; role: string; reply: string; quick_actions: QuickAction[]; source?: ReplySource; wording?: string; providerName?: string }
 
 export type Status = 'good' | 'watch' | 'alert'
 export type Verdict = 'approve' | 'revise' | 'caution'
@@ -89,7 +90,8 @@ export interface CalendarEvent {
   amount: number
   notes?: string
   source?: 'manual' | 'simulator' | 'brief'
+  syncState?: 'device' | 'confirmed' | 'unconfirmed'
 }
-export type CalendarEventInput = Omit<CalendarEvent, 'id'>
+export type CalendarEventInput = Omit<CalendarEvent, 'id' | 'syncState'>
 
-export type AppView = 'landing' | 'simulator' | 'calendar' | 'how-it-works' | 'signin'
+export type AppView = 'landing' | 'simulator' | 'calendar' | 'questions' | 'how-it-works' | 'signin'
