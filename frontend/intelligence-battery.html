@@ -8,14 +8,14 @@
       body { font: 16px/1.5 system-ui, sans-serif; max-width: 860px; margin: 32px auto; padding: 0 16px; background: #0a0a0a; color: #f5f5f4 }
       button, a.btn { min-height: 44px; padding: 8px 16px; border-radius: 10px; border: 1px solid #333; background: #f5f5f4; color: #050505; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block }
       pre { background: #111; border: 1px solid #222; border-radius: 10px; padding: 12px; max-height: 50vh; overflow: auto; white-space: pre-wrap }
-      input { width: 4em; min-height: 36px }
+      input { width: 5em; min-height: 36px }
       p.small { color: #a1a1aa; font-size: 14px }
     </style>
   </head>
   <body>
     <h1>Drift Intelligence · on-device quality battery</h1>
-    <p class="small">Development only. Runs the reviewed local model in this browser on synthetic prompts (three businesses, a headline-only edit, a question, an unsupported request, and specialist checks). The first run downloads about 0.9 GB of public model files; prompts never leave this device. Keep this tab in front while it runs.</p>
-    <p><label>Runs per case <input id="runs" type="number" min="1" max="5" value="3" /></label> <button id="start" type="button">Start battery</button> <a id="download" class="btn" hidden>Download results JSON</a></p>
+    <p class="small">Development only. Runs every reviewed model this GPU supports on synthetic prompts: 12 businesses, headline-only edits, questions, vague requests, out-of-scope requests and specialist chats. The first run downloads up to about 8.4 GB of public model files (all three tiers); prompts never leave this device. Keep this tab in front while it runs.</p>
+    <p><label>Tests per model <input id="tests" type="number" min="1" max="500" value="100" /></label> <button id="start" type="button">Start battery</button> <a id="download" class="btn" hidden>Download results JSON</a></p>
     <p id="progress" class="small" aria-live="polite"></p>
     <p id="summary" aria-live="polite"></p>
     <pre id="log"></pre>

@@ -1,21 +1,24 @@
 /**
  * Bounded, isolated prompt context and the constraint ledger.
  *
- * Token budgeting: Qwen2.5 uses a byte-level BPE tokenizer, so every ordinary token covers at least
- * one UTF-8 byte. The UTF-8 byte count is therefore a true UPPER BOUND on ordinary tokens, not a
- * characters-per-token guess. We add a fixed allowance per message for the chat template's special
- * tokens. Over-estimating only makes us ask the user to narrow scope sooner; it never truncates.
+ * Token budgeting: this is a PRE-CHECK only. The exact limit is enforced by WebLLM itself, which
+ * tokenizes the real prompt and throws a context-window error that we map to a "narrow it down"
+ * message (never silent truncation). The pre-check estimates tokens as UTF-8 bytes / 2 plus the chat
+ * template's special tokens. Qwen's byte-level BPE averages ~4 bytes per token on English text and
+ * ~3 on JSON, so /2 is deliberately generous; it only exists to refuse obviously oversized requests
+ * before spending time. (An earlier 1-byte-per-token bound refused every real site request.)
  */
 import type { ChatMessage } from './contracts.ts'
 
 const enc = new TextEncoder()
 const TEMPLATE_TOKENS_PER_MESSAGE = 8
 const TEMPLATE_TOKENS_BASE = 16
+const BYTES_PER_TOKEN_FLOOR = 2
 
 export function upperBoundPromptTokens(messages: ReadonlyArray<ChatMessage>): number {
-  let n = TEMPLATE_TOKENS_BASE
-  for (const m of messages) n += enc.encode(m.content).length + TEMPLATE_TOKENS_PER_MESSAGE
-  return n
+  let bytes = 0
+  for (const m of messages) bytes += enc.encode(m.content).length
+  return TEMPLATE_TOKENS_BASE + messages.length * TEMPLATE_TOKENS_PER_MESSAGE + Math.ceil(bytes / BYTES_PER_TOKEN_FLOOR)
 }
 
 // ───────── Constraint ledger ─────────

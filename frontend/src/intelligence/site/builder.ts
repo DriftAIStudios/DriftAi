@@ -24,7 +24,15 @@ Ask one focused question only when necessary. Never output executable code, raw
 HTML, external URLs, credentials, instructions to run commands, or claims of
 publication. If requested feature is outside static scope, explain limitation.
 Design each site for its business: choose sections, order, layouts and theme to fit it.
-Do not reuse a fixed template. Write short, specific copy.`
+Do not reuse a fixed template. Good drafts:
+- have 4 to 7 sections: a hero with one clear promise and a link to the most useful section,
+  then what the business offers (services with 3-5 concrete items), why people choose it,
+  questions customers really ask (faq), and a closing call to action or contact section;
+- use words only this business could use (its craft, its customers, its neighbourhood),
+  short headings (they become the navigation), and no filler like "welcome to our website";
+- pick the palette and type for the mood the person described, and vary layouts between
+  neighbouring sections;
+- when the person gives no business name or no idea what it does, ask one short question.`
 
 export type BuilderOutcome =
   | { kind: 'committed'; revision: RevisionRecord; reply: string; changes: Change[]; assumptions: string[]; origin: Origin; repaired: boolean }

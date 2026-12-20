@@ -174,3 +174,21 @@ describe('builder turn schema', () => {
     assert.equal(conforms({ kind: 'edit', operations: [{ op: 'replaceText', targetId: 'Bad Id', field: 'heading', value: 'x' }], assumptions: [] }, s), false)
   })
 })
+
+describe('real prompts fit the models (regression: an over-strict budget refused every request)', () => {
+  test('create and edit turns, with history and rules, fit a 4,096-token context with their output budgets', async () => {
+    const { buildSiteMessages } = await import('../../src/intelligence/site/builder.ts')
+    const { upperBoundPromptTokens } = await import('../../src/intelligence/context.ts')
+    const { OUTPUT_BUDGET } = await import('../../src/intelligence/contracts.ts')
+    const brief = 'A site for Clay Corner, an independent pottery studio offering weekend wheel classes and open studio time in the old mill. Warm, handmade feel. No prices and no phone numbers.'
+    const history = [{ role: 'user' as const, text: brief }, { role: 'assistant' as const, text: 'Created a 6-section draft for “Clay Corner”.' }, { role: 'user' as const, text: 'Make the FAQ friendlier' }, { role: 'assistant' as const, text: 'Rewrote the text in “Questions”.' }]
+    const big = bikeDoc()
+    for (let n = 0; n < 4; n++) big.page.sections.push({ id: `extra-${n}`, kind: 'text', heading: 'Why riders choose us', body: 'We arrive with a fully stocked van, explain every fix in plain words, and test ride before we leave. '.repeat(3), layout: 'editorial' })
+    const create = upperBoundPromptTokens(buildSiteMessages(null, brief, '- No prices on the site\n- No phone numbers', [])) + OUTPUT_BUDGET.siteCreate
+    const edit = upperBoundPromptTokens(buildSiteMessages(big, 'Only change the headline to mention weekends', '- No prices on the site', history)) + OUTPUT_BUDGET.siteEdit
+    for (const m of MODEL_REGISTRY.filter(x => x.status !== 'pending_review')) {
+      assert.ok(create <= m.contextWindow, `create ${create} > ${m.contextWindow} for ${m.id}`)
+      assert.ok(edit <= m.contextWindow, `edit ${edit} > ${m.contextWindow} for ${m.id}`)
+    }
+  })
+})

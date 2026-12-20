@@ -26,6 +26,10 @@ const PALETTE: Record<Theme['palette'], Record<string, string>> = {
   midnight: { bg: '#0d1117', surface: '#161b22', ink: '#eef1f5', muted: '#a3adbb', accent: '#8ab4ff', accentInk: '#0d1117', line: '#2a3342', art1: '#3b5bdb', art2: '#7048e8', art3: '#1098ad' },
   ocean: { bg: '#f2f8fb', surface: '#ffffff', ink: '#0f2a37', muted: '#46606e', accent: '#0e6e8c', accentInk: '#ffffff', line: '#d1e3eb', art1: '#7cc4d8', art2: '#2a8fb0', art3: '#bfe3d6' },
   warm: { bg: '#fff7ef', surface: '#ffffff', ink: '#2b1a12', muted: '#6a5043', accent: '#b23c0b', accentInk: '#ffffff', line: '#efd9c7', art1: '#f4a261', art2: '#e76f51', art3: '#e9c46a' },
+  forest: { bg: '#f3f6f1', surface: '#ffffff', ink: '#14261b', muted: '#4a5d50', accent: '#2f6b3f', accentInk: '#ffffff', line: '#d6e2d6', art1: '#8fbf8f', art2: '#3f7f56', art3: '#d9c98f' },
+  rose: { bg: '#fdf4f5', surface: '#ffffff', ink: '#2e1418', muted: '#6b4b51', accent: '#a3324a', accentInk: '#ffffff', line: '#f0d6dc', art1: '#f2a7b8', art2: '#c96480', art3: '#f6d2a8' },
+  ink: { bg: '#f5f5f2', surface: '#ffffff', ink: '#111111', muted: '#4f4f4f', accent: '#1f3a93', accentInk: '#ffffff', line: '#dededa', art1: '#c9cfe0', art2: '#1f3a93', art3: '#e3c46b' },
+  ember: { bg: '#16110e', surface: '#211915', ink: '#f6ede6', muted: '#c2ae9f', accent: '#ff9a4d', accentInk: '#1a120d', line: '#3a2c24', art1: '#ff9a4d', art2: '#d9480f', art3: '#ffd8a8' },
 }
 
 function hashNum(s: string): number {

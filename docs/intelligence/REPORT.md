@@ -1,5 +1,13 @@
 # Drift Intelligence — implementation and test report
 
+## Update 2026-12-19 (late): home script, 100-test battery, budget fix
+
+- **Bug fixed:** the token pre-check counted one token per byte, so every real site request (≈5,000 estimated vs a 4,096 context) would have been refused before reaching the model. It now estimates bytes ÷ 2 (still generous; WebLLM enforces the exact limit and its error maps to "narrow it down"). A regression test builds real create/edit prompts and checks they fit every model (create ≈ 3,300, edit ≈ 3,000 tokens including output).
+- **Better websites:** the prompt now asks for 4–7 tailored sections, concrete offers, real customer questions, specific wording, varied layouts, and one short question when a request is vague. Palettes grew from 4 to 8 (forest, rose, ink, ember added).
+- **Battery:** 100 tests per model (48 sites across 12 businesses, 16 headline-only edits, 12 questions, 8 vague requests, 8 out-of-scope requests, 8 specialist chats). A harness test runs all 100 against a scripted stand-in to prove the plan and pass rules; real quality is measured only on a real GPU.
+- **One paste at home:** `docs/intelligence/HOME.md`. Tests → real-GPU smoke → deploy with the live site's own public settings (Google sign-in ID, API, optional features read from its JavaScript) → live checks → 100-test battery that saves three websites per model.
+- Checks this round: 87/87 feature tests, 65/65 existing tests, typecheck, zero-spend, build, Pages functions bundle with Wrangler 4.176.0, landing chat 8/8 in Chrome, battery driver end-to-end (honest "no GPU" result here).
+
 ## Update 2026-12-19 (evening): rebuilt on the live code, stronger models, public release
 
 **Source:** `main` at `0c83bed` (Sankeerth's merge of `site-builder`, the code driftai.pages.dev runs). Branch `drift-intelligence-v2`.

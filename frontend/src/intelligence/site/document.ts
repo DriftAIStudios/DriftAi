@@ -7,7 +7,7 @@ import { LIMITS } from '../contracts.ts'
 import { EMAIL_RE, PHONE_RE, PRICE_RE, type Constraint } from '../context.ts'
 import { isObj, oneOf, onlyKeys, str, type Issue, type Obj } from '../json.ts'
 
-export const PALETTES = ['paper', 'midnight', 'ocean', 'warm'] as const
+export const PALETTES = ['paper', 'midnight', 'ocean', 'warm', 'forest', 'rose', 'ink', 'ember'] as const
 export const DISPLAYS = ['sans', 'serif'] as const
 export const DENSITIES = ['airy', 'compact'] as const
 export const CORNERS = ['soft', 'square'] as const
@@ -375,7 +375,7 @@ export const SCHEMA_GUIDE = `One JSON object, one of:
 {"kind":"clarify","question":text}
 {"kind":"unsupported","reason":text}
 DOC = {"schemaVersion":1,"name":text,"purpose":text,
- "theme":{"palette":"paper|midnight|ocean|warm","display":"sans|serif","density":"airy|compact","corners":"soft|square"},
+ "theme":{"palette":"paper|midnight|ocean|warm|forest|rose|ink|ember","display":"sans|serif","density":"airy|compact","corners":"soft|square"},
  "page":{"id":"home","title":text,"description":text,"sections":[SECTION, 1-10 items, first is hero]}}
 SECTION = {"id":"short-id","kind":K,"heading":text,"layout":L, optional "body":text, "items":[{"title":text,"body":text}], "link":{"label":text,"targetId":"other-section-id"}, "artwork":"none|abstract|geometry"}
 Kinds and layouts: hero: split|centered (no items) · text: editorial|centered (body required) · services: cards|rows (1-6 items) · faq: rows (1-6 items, title=question, body=answer, no link) · gallery: cards|editorial (artwork abstract|geometry, no link) · cta: centered|split (link required) · contact: centered|editorial (body required, no items, no link)

@@ -169,7 +169,7 @@ describe('LocalProvider lifecycle (mock engine; RUN-01, GPU-02, GPU-03)', () => 
     const engine = mockEngine(['x'])
     const p = new LocalProvider(deps(engine))
     await p.prepare('qwen25-1_5b-f16', new AbortController().signal)
-    const ev = await collect(p.generate(req({ messages: [{ role: 'user', content: 'x'.repeat(5000) }] }), new AbortController().signal))
+    const ev = await collect(p.generate(req({ messages: [{ role: 'user', content: 'x'.repeat(9000) }] }), new AbortController().signal))
     assert.equal((ev[0] as { code: string }).code, 'capacity')
     assert.equal(engine.requests.length, 0)
   })
