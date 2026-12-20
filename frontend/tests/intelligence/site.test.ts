@@ -8,12 +8,17 @@ import { ARTIFACT_CSP, escapeHtml, renderSite, safeFileName, sha256Hex, staticAr
 import { bikeDoc } from './helpers.ts'
 
 describe('strict JSON intake (RUN-02, SEC-01)', () => {
-  test('accepts the handoff example planner output', () => {
-    const raw = `{"kind":"create","document":{"schemaVersion":1,"name":"Spoke & Spanner","purpose":"Mobile bicycle repair","theme":{"palette":"paper","display":"sans","density":"airy","corners":"soft"},"page":{"id":"home","title":"Spoke & Spanner","description":"Mobile bicycle repair","sections":[{"id":"intro","kind":"hero","heading":"A better ride starts here","body":"Tell us what feels different on your ride.","layout":"split","link":{"label":"Explore repairs","targetId":"repairs"}},{"id":"repairs","kind":"services","heading":"Make every ride smoother","layout":"rows","items":[{"title":"Repair planning","body":"Describe the issue so the right repair can be discussed."}]}]}},"assumptions":["Service wording is proposed copy; confirm before use."]}`
+  test('accepts the handoff example planner output (plus a third section: pages now need 3)', () => {
+    const raw = `{"kind":"create","document":{"schemaVersion":1,"name":"Spoke & Spanner","purpose":"Mobile bicycle repair","theme":{"palette":"paper","display":"sans","density":"airy","corners":"soft"},"page":{"id":"home","title":"Spoke & Spanner","description":"Mobile bicycle repair","sections":[{"id":"intro","kind":"hero","heading":"A better ride starts here","body":"Tell us what feels different on your ride.","layout":"split","link":{"label":"Explore repairs","targetId":"repairs"}},{"id":"repairs","kind":"services","heading":"Make every ride smoother","layout":"rows","items":[{"title":"Repair planning","body":"Describe the issue so the right repair can be discussed."}]},{"id":"questions","kind":"faq","heading":"Questions","layout":"rows","items":[{"title":"Do you come to me?","body":"Yes, repairs happen where your bike is."}]}]}},"assumptions":["Service wording is proposed copy; confirm before use."]}`
     const p = safeParseJson(raw)
     assert.ok(p.ok)
     const t = parseBuilderTurn(p.ok ? p.value : null)
     assert.ok(t.ok, JSON.stringify(t))
+  })
+  test('rejects a page thinner than three sections', () => {
+    const d = bikeDoc()
+    d.page.sections = d.page.sections.slice(0, 2)
+    assert.ok(semanticIssues(d).some(i => i.includes('3–10 sections')))
   })
   test('rejects prototype keys, deep nesting, oversize, control and bidi characters', () => {
     assert.equal(safeParseJson('{"__proto__":{"x":1}}').ok, false)

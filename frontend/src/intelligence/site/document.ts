@@ -542,8 +542,9 @@ export const SCHEMA_GUIDE = `One JSON object, one of:
 DOC = {"schemaVersion":1,"name":text,"purpose":text,
  "theme":{"palette":"paper|midnight|ocean|warm|forest|rose|ink|ember","display":"sans|serif","density":"airy|compact","corners":"soft|square"},
  "highlights":[3-6 short phrases, max 40 chars, shown in a moving band],
- "page":{"id":"home","title":text,"description":text,"sections":[SECTION, 1-10 items, first is hero]}}
-SECTION = {"id":"short-id","kind":K,"heading":text,"layout":L, optional "eyebrow":short label above the heading, "body":text, "art":ART, "photo":PHOTO, "items":[ITEM], "link":{"label":text,"targetId":"other-section-id"}}
+ "page":{"id":"home","title":text,"description":text,"sections":[SECTION, 3-10 items, first is hero]}}
+SECTION = {"id":ID,"kind":K,"heading":text,"layout":L, optional "eyebrow":short label above the heading, "body":text, "art":ART, "photo":PHOTO, "items":[ITEM], "link":{"label":text,"targetId":"other-section-id"}}
+ID = lowercase words joined by hyphens, different for every section (for example classes, visit-us)
 ITEM = {"title":text,"body":text, optional "art":ART, "photo":PHOTO, "tag":short label, "price":"$65" or "Free", "unit":"a night"}
 PHOTO = what a picture of this should show, max 160 chars, concrete and visual, no people's names, no text in the picture (e.g. "a scruffy dog asleep on a cream sofa while a tabby cat watches")
 ART = one built-in illustration: ${ILLUSTRATIONS.join('|')}

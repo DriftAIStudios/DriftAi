@@ -75,7 +75,7 @@ export class IntelligenceError extends Error {
 /** Hard limits from the handoff (section 8). Changing these changes the security envelope. */
 export const LIMITS = {
   maxSections: 10,
-  minSections: 1,
+  minSections: 3,
   maxItems: 6,
   maxFaqItems: 6,
   maxHeading: 120,

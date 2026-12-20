@@ -88,3 +88,22 @@ test('grammar includes the new fields; illustrations are all drawable', () => {
   assert.equal(guessArt('Clay Corner pottery studio'), 'vase')
   assert.equal(shortLabel('Two people, one house, and a very good sofa'), 'Two people')
 })
+
+test('every text colour pairing the CSS uses is readable (WCAG AA) in every palette', async () => {
+  const { PALETTE } = await import('../../src/intelligence/site/renderer.ts')
+  const hex = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+  const lum = (c: number[]) => {
+    const [r, g, b] = c.map(v => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const ratio = (a: number[], b: number[]) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05) }
+  // color-mix(in srgb, a pct%, b), as the CSS uses for softened text on the dark band (footer, closing section).
+  const mix = (a: string, pct: number, b: string) => hex(a).map((v, i) => Math.round(v * pct + hex(b)[i] * (1 - pct)))
+  for (const [name, p] of Object.entries(PALETTE)) {
+    const pairs: Array<[string, number[], number[]]> = []
+    for (const back of ['bg', 'surface', 'alt']) for (const fore of ['ink', 'muted', 'accent']) pairs.push([`${fore}/${back}`, hex(p[fore]), hex(p[back])])
+    pairs.push(['accentInk/accent', hex(p.accentInk), hex(p.accent)], ['bandInk/band', hex(p.bandInk), hex(p.band)])
+    pairs.push(['softened band text', mix(p.bandInk, 0.88, p.band), hex(p.band)])
+    for (const [pair, a, b] of pairs) assert.ok(ratio(a, b) >= 4.5, `${name} ${pair} ${ratio(a, b).toFixed(2)}`)
+  }
+})

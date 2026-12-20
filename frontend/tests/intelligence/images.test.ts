@@ -62,7 +62,8 @@ const siteDoc = () => {
   const t: any = { kind: 'create', assumptions: [], document: { schemaVersion: 1, name: 'Biscuit House', purpose: 'Pet sitting', theme: { palette: 'warm', display: 'serif', density: 'airy', corners: 'soft' },
     page: { id: 'home', title: 'Biscuit House', description: 'Pet sitting.', sections: [
       { id: 'top', kind: 'hero', layout: 'split', heading: 'Pet sitting with familiar faces.', photo: 'a scruffy dog asleep on a cream sofa' },
-      { id: 'ways', kind: 'services', layout: 'cards', heading: 'Ways we help', items: [{ title: 'Sleepovers', body: 'On our sofa.', photo: 'a dog curled up on a sofa' }, { title: 'House visits', body: 'Food and play.' }] } ] } } }
+      { id: 'ways', kind: 'services', layout: 'cards', heading: 'Ways we help', items: [{ title: 'Sleepovers', body: 'On our sofa.', photo: 'a dog curled up on a sofa' }, { title: 'House visits', body: 'Food and play.' }] },
+      { id: 'hello', kind: 'contact', layout: 'centered', heading: 'Say hello', body: 'Tell us your dates.' } ] } } }
   normalizeTurnShape(t)
   const r = parseBuilderTurn(t)
   assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))

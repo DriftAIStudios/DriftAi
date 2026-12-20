@@ -27,11 +27,12 @@ function safeId(id: string): string {
   return id
 }
 
-const PALETTE: Record<Theme['palette'], Record<string, string>> = {
-  paper: { bg: '#f7f2e9', surface: '#fffcf6', alt: '#efe6d6', ink: '#221c16', muted: '#5f564b', accent: '#b0502a', accentInk: '#ffffff', line: '#e3d8c4', art1: '#e9a97f', art2: '#8fae96', art3: '#e8d3a6', band: '#221c16', bandInk: '#f7f2e9' },
+/** Exported so tests can check every text pairing the CSS uses for contrast. */
+export const PALETTE: Record<Theme['palette'], Record<string, string>> = {
+  paper: { bg: '#f7f2e9', surface: '#fffcf6', alt: '#efe6d6', ink: '#221c16', muted: '#5f564b', accent: '#a84a26', accentInk: '#ffffff', line: '#e3d8c4', art1: '#e9a97f', art2: '#8fae96', art3: '#e8d3a6', band: '#221c16', bandInk: '#f7f2e9' },
   midnight: { bg: '#0d1117', surface: '#161c26', alt: '#121821', ink: '#eef1f5', muted: '#a6b0be', accent: '#8ab4ff', accentInk: '#0d1117', line: '#273142', art1: '#5c7cfa', art2: '#9775fa', art3: '#3bc9db', band: '#8ab4ff', bandInk: '#0d1117' },
   ocean: { bg: '#f1f7fa', surface: '#ffffff', alt: '#e3f0f5', ink: '#0f2a37', muted: '#48616e', accent: '#0e6e8c', accentInk: '#ffffff', line: '#cfe1e9', art1: '#7cc4d8', art2: '#2a8fb0', art3: '#c4e6d8', band: '#0f2a37', bandInk: '#e3f0f5' },
-  warm: { bg: '#fff6ec', surface: '#ffffff', alt: '#fde9d6', ink: '#2b1a12', muted: '#6b5043', accent: '#c2410c', accentInk: '#ffffff', line: '#f0dac6', art1: '#f4a261', art2: '#e76f51', art3: '#f2cc6b', band: '#2b1a12', bandInk: '#fff6ec' },
+  warm: { bg: '#fff6ec', surface: '#ffffff', alt: '#fde9d6', ink: '#2b1a12', muted: '#6b5043', accent: '#b23b0b', accentInk: '#ffffff', line: '#f0dac6', art1: '#f4a261', art2: '#e76f51', art3: '#f2cc6b', band: '#2b1a12', bandInk: '#fff6ec' },
   forest: { bg: '#f2f5ef', surface: '#ffffff', alt: '#e3ebdc', ink: '#152519', muted: '#4b5e50', accent: '#2f6b3f', accentInk: '#ffffff', line: '#d4e0d2', art1: '#93c08f', art2: '#3f7f56', art3: '#dcca8f', band: '#2f6b3f', bandInk: '#f2f5ef' },
   rose: { bg: '#fdf3f4', surface: '#ffffff', alt: '#f9e1e5', ink: '#2e1418', muted: '#6d4c52', accent: '#a3324a', accentInk: '#ffffff', line: '#efd3d9', art1: '#f2a7b8', art2: '#c96480', art3: '#f6d2a8', band: '#a3324a', bandInk: '#fdf3f4' },
   ink: { bg: '#f5f5f1', surface: '#ffffff', alt: '#e9e9e3', ink: '#111111', muted: '#505050', accent: '#1f3a93', accentInk: '#ffffff', line: '#dcdcd6', art1: '#c3cbe6', art2: '#1f3a93', art3: '#e6c46a', band: '#111111', bandInk: '#f5f5f1' },
@@ -172,8 +173,10 @@ function calculatorHtml(s: Section): string {
   return `<div class="calc" data-calc><div class="calc-panel"><h3>Choose</h3><div class="calc-pick" role="group" aria-label="${escapeHtml(s.heading)}">${opts}</div><h3>How many</h3><div class="stepper"><button type="button" data-step="-1" aria-label="One fewer">−</button><output data-qty aria-live="polite">1</output><button type="button" data-step="1" aria-label="One more">+</button></div></div><aside class="calc-sum" aria-live="polite"><h3>Estimate</h3><ul><li><span data-sum-name>${escapeHtml(first?.title ?? '')}</span><span data-line>${firstTotal} × 1</span></li></ul><div class="tot"><small>Total</small><b data-total>${firstTotal}</b></div>${ask}<p class="fine">An estimate only. Nothing is paid here.</p></aside></div><noscript><p class="fine">Turn on JavaScript to add up a total.</p></noscript>`
 }
 
-function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: Illustration | null): string {
+function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: Illustration | null, ordinal = 0): string {
   const id = safeId(s.id)
+  // The model's own label if it gave one, else a quiet section number (01, 02…).
+  const eb = s.eyebrow ? eyebrow(s) : ordinal ? `<p class="kicker" aria-hidden="true">${String(ordinal).padStart(2, '0')}</p>` : ''
   const layout = `l-${escapeHtml(s.layout)}`
   const h = index === 0 ? 'h1' : 'h2'
   const heading = `<${h} id="${id}-title">${escapeHtml(s.heading)}</${h}>`
@@ -195,24 +198,24 @@ function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: 
     case 'text': {
       const art = s.layout === 'split' ? (s.art ?? guessArt(`${s.heading} ${s.body ?? ''}`) ?? fallbackArt) : null
       const pv = s.layout === 'split' ? visual(s.id, s.photo ?? s.heading, art, s.id) : ''
-      return `${open('text')}<div class="${pv ? 'showcase' : 'prose-wrap'}"><div>${eyebrow(s)}${heading}<div class="prose">${body}</div>${linkHtml(s, 'textlink')}</div>${pv ? `<figure class="shot${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</figure>` : ''}</div>${close}`
+      return `${open('text')}<div class="${pv ? 'showcase' : 'prose-wrap'}"><div><div class="t-head">${eb}${heading}</div><div class="prose">${body}</div>${linkHtml(s, 'textlink')}</div>${pv ? `<figure class="shot${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</figure>` : ''}</div>${close}`
     }
     case 'services': {
       const withArt = items.every(it => it.art ?? guessArt(`${it.title} ${it.body}`))
-      return `${open('services')}<div class="sec-head">${eyebrow(s)}${heading}${body}</div>${s.layout === 'rows' ? `<ul class="rows" role="list">${items.map(it => `<li><h3>${escapeHtml(it.title)}</h3><div>${paragraphs(it.body)}${priceHtml(it)}</div></li>`).join('')}</ul>` : cardsHtml(items, s.id, withArt)}${linkHtml(s, 'textlink')}${close}`
+      return `${open('services')}<div class="sec-head">${eb}${heading}${body}</div>${s.layout === 'rows' ? `<ul class="rows" role="list">${items.map(it => `<li><h3>${escapeHtml(it.title)}</h3><div>${paragraphs(it.body)}${priceHtml(it)}</div></li>`).join('')}</ul>` : cardsHtml(items, s.id, withArt)}${linkHtml(s, 'textlink')}${close}`
     }
     case 'steps': {
       const pv = s.art || s.photo ? visual(s.id, s.photo ?? s.heading, s.art ?? null, s.id) : ''
       const list = `<ol class="step-list">${items.map((it, n) => `<li class="step"><b class="num" aria-hidden="true">${n + 1}</b><div><h3>${escapeHtml(it.title)}</h3>${paragraphs(it.body)}</div></li>`).join('')}</ol>`
-      return `${open('steps')}<div class="${pv ? 'showcase flip' : 'steps-wrap'}">${pv ? `<figure class="shot${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</figure>` : ''}<div>${eyebrow(s)}${heading}${body}${list}${linkHtml(s, 'textlink')}</div></div>${close}`
+      return `${open('steps')}<div class="${pv ? 'showcase flip' : 'steps-wrap'}">${pv ? `<figure class="shot${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</figure>` : ''}<div>${eb}${heading}${body}${list}${linkHtml(s, 'textlink')}</div></div>${close}`
     }
     case 'pricing': {
-      if (s.layout === 'calculator') return `${open('pricing')}<div class="sec-head">${eyebrow(s)}${heading}${body}</div>${calculatorHtml(s)}${close}`
+      if (s.layout === 'calculator') return `${open('pricing')}<div class="sec-head">${eb}${heading}${body}</div>${calculatorHtml(s)}${close}`
       const withArt = items.every(it => it.art ?? guessArt(`${it.title} ${it.body}`))
-      return `${open('pricing')}<div class="sec-head">${eyebrow(s)}${heading}${body}</div>${cardsHtml(items, s.id, withArt)}${linkHtml(s, 'btn')}${close}`
+      return `${open('pricing')}<div class="sec-head">${eb}${heading}${body}</div>${cardsHtml(items, s.id, withArt)}${linkHtml(s, 'btn')}${close}`
     }
     case 'faq':
-      return `${open('faq')}<div class="faq-grid"><div class="sec-head">${eyebrow(s)}${heading}${body}</div><div class="qa">${items
+      return `${open('faq')}<div class="faq-grid"><div class="sec-head">${eb}${heading}${body}</div><div class="qa">${items
         .map(it => `<details><summary>${escapeHtml(it.title)}</summary>${paragraphs(it.body)}</details>`)
         .join('')}</div></div>${close}`
     case 'gallery': {
@@ -224,14 +227,14 @@ function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: 
           return `<figure class="tile">${photo ? `<div class="pic is-photo">${photo}</div>` : art ? `<div class="pic">${illo(art, `${s.id}-${n}`)}</div>` : blobArt(kind, `${s.id}-${n}`)}${it.title ? `<figcaption><strong>${escapeHtml(it.title)}</strong>${it.body ? ` ${escapeHtml(it.body)}` : ''}</figcaption>` : ''}</figure>`
         })
         .join('')
-      return `${open('gallery')}<div class="sec-head">${eyebrow(s)}${heading}${body}</div><div class="tiles">${tiles}</div>${close}`
+      return `${open('gallery')}<div class="sec-head">${eb}${heading}${body}</div><div class="tiles">${tiles}</div>${close}`
     }
     case 'cta': {
       const art = s.art ?? null
       return `<section id="${id}" class="sec cta ${layout}" aria-labelledby="${id}-title"><div class="w"><div class="cta-box">${art ? `<div class="cta-art">${illo(art, s.id)}</div>` : ''}<div>${eyebrow(s)}${heading}${body}</div>${linkHtml(s, 'btn light')}</div></div></section>`
     }
     case 'contact':
-      return `${open('contact')}<div class="contact-card">${eyebrow(s)}${heading}<div class="prose">${body}</div></div>${close}`
+      return `${open('contact')}<div class="contact-card">${eb}${heading}<div class="prose">${body}</div></div>${close}`
   }
 }
 
@@ -242,7 +245,7 @@ function css(t: Theme): string {
   const font = t.display === 'serif'
     ? `ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, Cambria, "Times New Roman", serif`
     : `ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`
-  return `:root{--bg:${p.bg};--surface:${p.surface};--alt:${p.alt};--ink:${p.ink};--muted:${p.muted};--accent:${p.accent};--accent-ink:${p.accentInk};--line:${p.line};--a1:${p.art1};--a2:${p.art2};--a3:${p.art3};--band:${p.band};--band-ink:${p.bandInk};--pad:${pad};--r:${radius};--rs:calc(var(--r)*.6);--display:${font};--body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+  return `:root{--bg:${p.bg};--surface:${p.surface};--alt:${p.alt};--ink:${p.ink};--muted:${p.muted};--accent:${p.accent};--accent-ink:${p.accentInk};--line:${p.line};--a1:${p.art1};--a2:${p.art2};--a3:${p.art3};--band:${p.band};--band-ink:${p.bandInk};--pad:${pad};--r:${radius};--rs:calc(var(--r)*.6);--display:${font};--ease:cubic-bezier(.2,.7,.2,1);--body:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box}html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 var(--body);-webkit-text-size-adjust:100%;overflow-x:hidden}
 .w{max-width:1160px;margin:0 auto;padding:0 24px}
@@ -251,14 +254,15 @@ h1,h2,h3{font-family:var(--display);line-height:1.08;margin:0 0 .45em;letter-spa
 p{margin:0 0 1em;max-width:62ch}.lead{font-size:clamp(18px,2vw,22px);color:var(--muted)}
 a:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
 .eyebrow{font:600 13px/1.2 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin:0 0 14px}
+.kicker{display:flex;align-items:center;gap:12px;font:600 13px/1 var(--body);letter-spacing:.12em;color:var(--accent);margin:0 0 18px}.kicker::after{content:"";width:40px;height:1px;background:currentColor;opacity:.6}.l-centered .kicker,.hero.l-centered .kicker{justify-content:center}.l-centered .kicker::before{content:"";width:40px;height:1px;background:currentColor;opacity:.6}
 .eyebrow.pill{display:inline-block;text-transform:none;letter-spacing:0;font-size:15px;background:var(--surface);border:1px solid var(--line);color:var(--ink);padding:7px 14px;border-radius:999px}
-.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 24px;border-radius:999px;background:var(--accent);color:var(--accent-ink);text-decoration:none;font-weight:650;border:0;transition:transform .18s ease,box-shadow .18s ease}.btn:hover{transform:translateY(-2px);box-shadow:0 10px 22px -10px var(--accent)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 24px;border-radius:999px;background:var(--accent);color:var(--accent-ink);text-decoration:none;font-weight:650;border:0;transition:transform .18s var(--ease)}
 .btn.light{background:var(--band-ink);color:var(--band)}.btn.full{width:100%}
 .textlink{color:var(--ink);font-weight:650;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:2px;text-underline-offset:5px;display:inline-block;padding:12px 0}
 header.top{position:sticky;top:0;z-index:6;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
 .bar{display:flex;gap:18px;align-items:center;justify-content:space-between;min-height:68px}
 .brand{display:flex;align-items:center;gap:10px;font:700 19px/1.1 var(--display);color:var(--ink);text-decoration:none}.brand .mark{width:34px;height:34px;flex:none}.mark-t{font:700 17px/1 var(--display);fill:var(--ink)}
-nav.main ul{display:flex;gap:4px 22px;list-style:none;margin:0;padding:0}nav.main a{color:var(--muted);text-decoration:none;font-size:15px;padding:10px 0;display:inline-block}nav.main a:hover{color:var(--ink)}
+nav.main ul{display:flex;gap:4px 22px;list-style:none;margin:0;padding:0}nav.main a{color:var(--muted);text-decoration:none;font-size:15px;padding:10px 0;display:inline-block}
 .bar .btn{min-height:42px;padding:9px 18px;font-size:15px}
 .ticker{background:var(--band);color:var(--band-ink);overflow:hidden;white-space:nowrap;font:600 15px/1 var(--body);border-bottom:1px solid var(--line)}
 .ticker-track{display:inline-flex;gap:0;padding:13px 0;animation:tick 32s linear infinite}.ticker span{display:inline-flex;align-items:center;gap:18px;padding:0 18px}.ticker span::after{content:"";width:7px;height:7px;border-radius:50%;background:var(--a1)}
@@ -272,10 +276,10 @@ nav.main ul{display:flex;gap:4px 22px;list-style:none;margin:0;padding:0}nav.mai
 .hero-art .illo{filter:drop-shadow(0 18px 30px color-mix(in srgb,var(--ink) 14%,transparent))}
 .sec-head{max-width:720px;margin-bottom:34px}
 .showcase{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,6vw,80px);align-items:center}.showcase.flip>:first-child{order:0}
-.shot{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:clamp(14px,3vw,30px);box-shadow:0 24px 50px -32px color-mix(in srgb,var(--ink) 40%,transparent);transform:rotate(-1.2deg);transition:transform .3s ease}.shot:hover{transform:rotate(0)}.flip .shot{transform:rotate(1.2deg)}
-.text.l-centered .prose-wrap{text-align:center}.text.l-centered p{margin-left:auto;margin-right:auto}.text.l-editorial .prose-wrap>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:44px}.text.l-editorial .prose-wrap h2{grid-row:span 3}
+.shot{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:clamp(14px,3vw,30px);box-shadow:0 24px 50px -32px color-mix(in srgb,var(--ink) 40%,transparent);transform:rotate(-1.2deg);transition:transform .3s var(--ease)}.flip .shot{transform:rotate(1.2deg)}
+.text.l-centered .prose-wrap{text-align:center}.text.l-centered p{margin-left:auto;margin-right:auto}.text.l-editorial .prose-wrap>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:44px}.text.l-editorial .t-head{grid-row:span 2;align-self:start;position:sticky;top:96px}.text.l-editorial .prose p:first-child,.text.l-centered .prose p:first-child{font:400 clamp(20px,2.2vw,27px)/1.45 var(--display);color:var(--ink);letter-spacing:-.01em}.prose p{color:var(--muted)}.text.l-centered .kicker{justify-content:center}
 .cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px}
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:transform .22s ease,box-shadow .22s ease}.card:hover{transform:translateY(-6px);box-shadow:0 26px 40px -28px color-mix(in srgb,var(--ink) 45%,transparent)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:transform .22s var(--ease)}
 .card:not(.has-pic){border-top:5px solid var(--accent)}
 .pic{position:relative;background:color-mix(in srgb,var(--a3) 45%,var(--surface));padding:18px 26px 6px}.tag{position:absolute;left:14px;top:14px;background:var(--surface);color:var(--ink);font:600 13px/1 var(--body);padding:8px 12px;border-radius:999px;border:1px solid var(--line)}.tag.inline{position:static;display:inline-block;margin-bottom:12px}
 .card-b{padding:22px 24px 24px;display:flex;flex-direction:column;flex:1}.card-b p{color:var(--muted)}
@@ -287,15 +291,17 @@ nav.main ul{display:flex;gap:4px 22px;list-style:none;margin:0;padding:0}nav.mai
 .stepper{display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--line);border-radius:999px;padding:4px}.stepper button{font:inherit;width:44px;height:44px;border-radius:50%;border:0;background:var(--alt);color:var(--ink);font-size:22px;cursor:pointer}.stepper output{min-width:40px;text-align:center;font:700 20px/1 var(--display)}
 .calc-sum ul{list-style:none;margin:0 0 16px;padding:0}.calc-sum li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line);color:var(--muted)}.tot{display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 18px}.tot b{font:700 40px/1 var(--display)}.fine{font-size:13px;color:var(--muted);margin:12px 0 0}
 .faq-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:44px}.qa details{border-bottom:1px solid var(--line);padding:4px 0}.qa summary{cursor:pointer;font-weight:650;font-size:18px;min-height:56px;display:flex;align-items:center;justify-content:space-between;gap:16px;list-style:none}.qa summary::-webkit-details-marker{display:none}.qa summary::after{content:"+";font-size:24px;color:var(--accent);transition:transform .2s ease}.qa details[open] summary::after{transform:rotate(45deg)}.qa details p{color:var(--muted)}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px}.gallery.l-editorial .tiles{grid-template-columns:2fr 1fr 1fr}.tile{margin:0}.tile .pic{border-radius:var(--r);padding:20px}.tile figcaption{margin-top:12px;color:var(--muted);font-size:15px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:20px}.gallery.l-editorial .tiles{grid-template-columns:1.35fr 1fr}.gallery.l-editorial .tile:first-child{grid-row:span 2;display:flex;flex-direction:column}.gallery.l-editorial .tile:first-child>.pic,.gallery.l-editorial .tile:first-child>.blob{flex:1;aspect-ratio:auto;min-height:320px}.tile .pic{display:grid;place-items:center}.tile{margin:0}.tile .pic{border-radius:var(--r);padding:20px}.tile figcaption{margin-top:12px;color:var(--muted);font-size:15px}
 .blob{position:relative;aspect-ratio:4/3;border-radius:var(--r);overflow:hidden;background:var(--surface);border:1px solid var(--line)}.blob span{position:absolute;display:block}
 .blob-abstract span:nth-child(1){width:70%;height:70%;left:-10%;top:-12%;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--a1),transparent 70%)}.blob-abstract span:nth-child(2){width:65%;height:65%;right:-12%;bottom:-15%;border-radius:50%;background:radial-gradient(circle at 60% 60%,var(--a2),transparent 70%)}.blob-abstract span:nth-child(3){width:40%;height:40%;left:35%;top:30%;border-radius:50%;background:radial-gradient(circle,var(--a3),transparent 70%)}
 .blob-geometry span:nth-child(1){width:46%;height:62%;left:8%;top:18%;background:var(--a1);border-radius:var(--rs)}.blob-geometry span:nth-child(2){width:38%;aspect-ratio:1;right:10%;top:12%;background:var(--a2);border-radius:50%}.blob-geometry span:nth-child(3){width:54%;height:16%;right:6%;bottom:12%;background:var(--a3);border-radius:var(--rs)}
-.cta{padding:var(--pad) 0}.cta-box{background:var(--band);color:var(--band-ink);border-radius:calc(var(--r)*1.4);padding:clamp(36px,6vw,72px);display:grid;gap:22px;justify-items:center;text-align:center;position:relative;overflow:hidden}.cta-box p{color:color-mix(in srgb,var(--band-ink) 80%,transparent);margin-left:auto;margin-right:auto}.cta.l-split .cta-box{grid-template-columns:auto 1fr auto;text-align:left;justify-items:start;align-items:center}.cta-art{width:150px}.cta .i-ink{fill:var(--band-ink)}.cta .i-line{stroke:var(--band-ink)}
+.cta{padding:var(--pad) 0}.cta-box{background:var(--band);color:var(--band-ink);border-radius:calc(var(--r)*1.4);padding:clamp(36px,6vw,72px);display:grid;gap:22px;justify-items:center;text-align:center;position:relative;overflow:hidden;isolation:isolate}.cta-box::before,.cta-box::after{content:"";position:absolute;z-index:-1;border-radius:50%;border:1px solid color-mix(in srgb,var(--band-ink) 18%,transparent);pointer-events:none}.cta-box::before{width:420px;height:420px;right:-140px;top:-200px}.cta-box::after{width:260px;height:260px;right:-60px;top:-120px}.cta-box p{color:color-mix(in srgb,var(--band-ink) 88%,var(--band));margin-left:auto;margin-right:auto}.cta.l-split .cta-box{grid-template-columns:auto 1fr auto;text-align:left;justify-items:start;align-items:center}.cta-art{width:150px}.cta .i-ink{fill:var(--band-ink)}.cta .i-line{stroke:var(--band-ink)}
 .contact-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:clamp(28px,5vw,56px);max-width:760px}.contact.l-centered .contact-card{margin:0 auto;text-align:center}.contact.l-centered p{margin-left:auto;margin-right:auto}
-footer.foot{background:var(--band);color:var(--band-ink);padding:56px 0 40px;margin-top:0}.foot-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:40px}.foot p{color:color-mix(in srgb,var(--band-ink) 75%,transparent);max-width:44ch}.foot h4{font:700 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;margin:0 0 14px;opacity:.7}.foot ul{list-style:none;margin:0;padding:0;columns:2;gap:24px}.foot a{color:var(--band-ink);text-decoration:none;display:inline-block;padding:6px 0;opacity:.9}.foot a:hover{opacity:1;text-decoration:underline}.foot .brand{color:var(--band-ink);margin-bottom:12px}.foot small{display:block;margin-top:36px;opacity:.6;font-size:13px}
-@media (max-width:860px){nav.main{display:none}.hero.l-split.has-art .w,.showcase,.calc,.faq-grid,.foot-grid,.text.l-editorial .prose-wrap>div{grid-template-columns:1fr}.showcase .shot{order:-1}.rows li{grid-template-columns:1fr;gap:6px}.gallery.l-editorial .tiles{grid-template-columns:1fr}.cta.l-split .cta-box{grid-template-columns:1fr;justify-items:center;text-align:center}.hero-art{max-width:420px}}
+footer.foot{background:var(--band);color:var(--band-ink);padding:56px 0 40px;margin-top:0}.foot-grid{display:grid;grid-template-columns:1.4fr 1fr;gap:40px}.foot p{color:color-mix(in srgb,var(--band-ink) 88%,var(--band));max-width:44ch}.foot h4{font:700 13px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;margin:0 0 14px;color:color-mix(in srgb,var(--band-ink) 88%,var(--band))}.foot ul{list-style:none;margin:0;padding:0;columns:2;gap:24px}.foot a{color:var(--band-ink);text-decoration:none;display:inline-block;padding:6px 0;opacity:.9}.foot .brand{color:var(--band-ink);margin-bottom:12px}.foot small{display:block;margin-top:36px;color:color-mix(in srgb,var(--band-ink) 88%,var(--band));font-size:13px}
+@media (max-width:860px){.gallery.l-editorial .tile:first-child{grid-row:auto}.gallery.l-editorial .tile:first-child>.pic,.gallery.l-editorial .tile:first-child>.blob{min-height:0;aspect-ratio:4/3}.text.l-editorial .t-head{position:static}.text.l-editorial .prose-wrap>div{gap:18px}nav.main{display:none}.hero.l-split.has-art .w,.showcase,.calc,.faq-grid,.foot-grid,.text.l-editorial .prose-wrap>div{grid-template-columns:1fr}.showcase .shot{order:-1}.rows li{grid-template-columns:1fr;gap:6px}.gallery.l-editorial .tiles{grid-template-columns:1fr}.cta.l-split .cta-box{grid-template-columns:1fr;justify-items:center;text-align:center}.hero-art{max-width:420px}}
 @media (max-width:520px){body{font-size:16px}.w{padding:0 18px}.bar .btn{display:none}.step{grid-template-columns:44px 1fr;padding:16px}.num{width:36px;height:36px;font-size:16px}}
+@media (hover:hover) and (pointer:fine){.btn:hover{transform:translateY(-2px)}nav.main a:hover{color:var(--ink)}.shot:hover{transform:rotate(0)}.card:hover{transform:translateY(-6px)}.foot a:hover{opacity:1;text-decoration:underline}}
+@media (prefers-reduced-motion:no-preference){.hero-copy>*{animation:rise .7s var(--ease) both}.hero-copy>:nth-child(2){animation-delay:.08s}.hero-copy>:nth-child(3){animation-delay:.16s}.hero-copy>:nth-child(4){animation-delay:.24s}.hero-art{animation:rise .9s var(--ease) .2s both}@keyframes rise{from{opacity:0;transform:translateY(18px)}}@supports (animation-timeline:view()){.sec:not(.hero) .w>*{animation:reveal linear both;animation-timeline:view();animation-range:entry 0% entry 40%}@keyframes reveal{from{opacity:.001;transform:translateY(28px)}}}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}.ticker-track{animation:none}.btn,.card,.shot{transition:none}.card:hover,.btn:hover{transform:none}}`
 }
 
@@ -339,7 +345,7 @@ export function renderSite(doc: SiteDocument, images: SiteImages = new Map()): s
 <header class="top"><div class="w bar"><a class="brand" href="#${safeId(hero?.id ?? 'main')}">${mark}${escapeHtml(doc.name)}</a>${navItems ? `<nav class="main" aria-label="Sections"><ul>${navItems}</ul></nav>` : ''}${headBtn}</div></header>
 ${ticker}
 <main id="main">
-${sections.map((s, n) => sectionHtml(s, n, doc, fallbackArt)).join('\n')}
+${(() => { let k = 0; return sections.map((s, n) => sectionHtml(s, n, doc, fallbackArt, n > 0 && s.kind !== 'cta' ? ++k : 0)).join('\n') })()}
 </main>
 <footer class="foot"><div class="w"><div class="foot-grid"><div><a class="brand" href="#${safeId(hero?.id ?? 'main')}">${mark}${escapeHtml(doc.name)}</a><p>${escapeHtml(doc.page.description)}</p></div><div><h4>On this page</h4><ul>${footItems}</ul></div></div><small>${escapeHtml(doc.name)} · Draft made with Drift. Not published.</small></div></footer>
 ${needsScript ? `<script>${CALC_SCRIPT}</script>` : ''}
