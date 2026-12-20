@@ -141,7 +141,7 @@ body:has(dialog.talk[open]){overflow:hidden}
 #root .talk :is(.talk-feed,.talk-title,.talk-size,.talk-preview,.talk-frame,footer){min-width:0}
 #root .talk .talk-title>span>span{color:inherit}
 #root .talk .talk-fields select:focus-visible{outline:0}
-#root .talk .talk-box textarea:focus-visible{outline:0}
+#root .talk .talk-box textarea:focus-visible,#root .tpl-picker .talk-box textarea:focus-visible{outline:0}
 #root .talk .talk-hints button{min-height:44px}
 @media(forced-colors:active){
  #root .talk-box,#root .talk-send,#root .talk-preview,#root .talk-tools a{border:1px solid ButtonText}
