@@ -1,0 +1,129 @@
+# Drift Intelligence — hand-off for Claude Code
+
+Read this fully before changing anything. Written 2026-12-19 by the Claude session that built the feature.
+
+## 1. What this is
+
+**Drift Intelligence** adds free AI to DriftAI (driftai.pages.dev) that runs **in the visitor's own browser** (WebLLM + WebGPU). No server GPU, no paid API, no API keys.
+
+- **Website chat (public landing page):** `TemplateStudio.tsx` shows "Use free on-device AI". After the visitor opts in and the model loads, their messages build an original site with the local model. Until then, the existing template chat (`siteChat.ts`) answers exactly as before.
+- **Studio (signed-in workspace → sidebar "Drift Intelligence"):** website builder with versions, undo/restore, manual edits and HTML export, plus **Specialists**: the existing 8 advisors with an exact decimal calculator, a shared constraint ledger (e.g. "without changing prices") and grounded model advice.
+- The original brief is `DRIFT_INTELLIGENCE.md` (repo root). Evidence and history: `docs/intelligence/REPORT.md`.
+
+## 2. Hard rules (from the owner; do not break)
+
+1. **Zero cost.** No paid APIs, billing, paid services, trials, credits or upgrades. Never suggest changing this to fix an error. `frontend/scripts/check-zero-spend.mjs` fails the build if the feature mentions a paid SDK, provider endpoint, key name, AI Gateway or the legacy paid routes `/api/bots/chat` and `/api/decision-brief`.
+2. **Never call the paid routes from the feature.** `backend/llm.py`, `backend/bots.py` and `backend/sites/providers/anthropic.py` (Sankeerth's server builder) can incur cost. They are untouched; leave them alone unless the owner asks.
+3. **The optional Cloudflare free-cloud route stays OFF.** `frontend/server/intelligence/freeChat.js` always returns 503 here (`APPROVED_FREE_MODELS` is empty and there is no verified session or limiter). Don't wire it up.
+4. **Model output is untrusted.** It's parsed strictly, validated, rendered by trusted code, previewed in an empty-sandbox iframe, and never executed. Keep it that way.
+5. **Don't invent results.** A fixture or mock is never "the model worked". Only `intelligence-battery.html` on a real GPU measures model quality.
+6. **Ask before deploying or pushing to `main`**, and check §6 (Sankeerth's unpushed commit) first.
+
+## 3. Where things are
+
+```
+frontend/src/intelligence/
+  contracts.ts        provenance, failure codes, provider interface, limits, output budgets
+  modelRegistry.ts    reviewed + pinned models, tiers, device recommendation, WebLLM AppConfig
+  worker.ts           dedicated worker: WebLLM handler, WebGPU probe, fetch guard (egress.ts)
+  localProvider.ts    prepare/stream/cancel/deadline/lease; thinking off; JSON-schema decoding
+  shared.ts           one LocalProvider per tab
+  router.ts           flags + free-only routing
+  context.ts          token pre-check (bytes/2) + constraint ledger + price/phone/email patterns
+  json.ts             safe JSON intake
+  storage.ts          IndexedDB + memory stores, compare-and-swap commits
+  site/document.ts    SiteDocument / BuilderTurn schema + validation (8 palettes)
+  site/schema.ts      JSON Schema for grammar-constrained decoding
+  site/editor.ts      atomic edits, diff, scope checks
+  site/renderer.ts    trusted HTML renderer + artifact CSP + static checks
+  site/builder.ts     one turn end to end (prompt lives here: SITE_SYSTEM_PROMPT)
+  advisors/*          decimal math, intent, tools, specialist session
+  templateBridge.ts   landing-page chat ↔ builder
+  ui/*                ModelPanel (tier picker), BuilderPane, AdvisorPane, TemplateAiPanel
+  IntelligenceStudio.tsx
+  dev/battery.ts, dev/batteryCore.ts   real-model battery (dev only)
+frontend/intelligence-battery.html     battery page (dev server only, not in production builds)
+frontend/scripts/
+  check-zero-spend.mjs   build guard (runs first in `npm run build`)
+  live-settings.mjs      reads the live site's public build settings
+  drift-ai-battery.mjs   drives the battery in the owner's Chrome, saves sites + summary
+frontend/server/intelligence/freeChat.js, frontend/functions/api/intelligence/*   optional cloud route (OFF)
+frontend/tests/intelligence/*.test.ts  87 tests (node --test); browser/*.cjs optional Playwright checks
+frontend/.env.production               turns the feature ON in production builds (public switches only)
+scripts/drift-home.sh                  test → real-GPU smoke → deploy → 100-test battery
+scripts/drift-deploy-home.sh           same, self-contained (gets the code, installs Node if missing)
+scripts/drift-intelligence-local.sh    local dev start (loopback, paid AI off)
+.github/workflows/deploy-drift.yml     manual deploy from GitHub (needs Cloudflare secrets)
+```
+
+Edited existing files (small, flag-gated): `App.tsx`, `Sidebar.tsx`, `types.ts`, `TemplateStudio.tsx`, `template-studio.css`, `package.json` (scripts + `@mlc-ai/web-llm` pinned exactly `0.2.89`), `.gitignore`, `.env.example`.
+
+## 4. Models (`modelRegistry.ts`)
+
+| Tier | Model | Download | GPU memory | Status |
+|---|---|---|---|---|
+| Most powerful | Qwen3.5 9B q4f16 (`qwen35-9b-f16`) | ≈ 5.07 GB | ≈ 6.3 GB | default for strong GPUs |
+| Balanced | Qwen3.5 4B q4f16 (`qwen35-4b-f16`) | ≈ 2.40 GB | ≈ 3.8 GB | default for mid GPUs |
+| Light | Qwen2.5 1.5B q4f16 / q4f32 | ≈ 0.89 GB | ≈ 1.6–1.9 GB | fallback / older GPUs |
+
+- All Apache-2.0 upstream; artifacts pinned to exact Hugging Face commits; WebGPU libraries pinned to `binary-mlc-llm-libs@b8abdcc` with SRI hashes.
+- The tier is recommended from WebGPU facts (shader-f16, fallback adapter, max buffer ≥ 4 GiB / ≥ 1 GiB). There's never an automatic download; if a model doesn't fit, the UI offers the next smaller one.
+- Qwen3.5: `extra_body.enable_thinking=false`, its own stop tokens via `extraOverrides`, and stray `<think>` blocks stripped.
+- Site turns use `response_format: { type: 'json_object', schema }` (xgrammar). If the schema is rejected, one plain-JSON retry runs on the same local model.
+- To add a model: pin the HF commit + exact bytes, hash the WASM from `binary-mlc-llm-libs`, verify the licence on the official card, add a registry entry, and extend `models.test.ts`.
+
+## 5. Status: verified vs not
+
+**Verified (here, no GPU):** 87/87 feature tests; 65/65 existing `qa/` tests; typecheck; zero-spend guard; production build (flag off = identical to before the feature); Pages functions bundle with Wrangler 4.176.0; Chrome checks: landing chat 8/8, studio 4/4, real IndexedDB 9/9; battery harness (100 tests with a scripted stand-in); `drift-deploy-home.sh` from a fresh clone up to the GPU step.
+
+**NOT verified yet:**
+- Any real model output, speed or quality: no run on a real GPU has happened yet.
+- xgrammar accepting the schema at runtime (there's a fallback).
+- Real phones; Safari/Firefox.
+- The deploy step end to end (needs the owner's Cloudflare login).
+- The GitHub workflow (needs the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
+
+Bugs found and fixed along the way (so you don't reintroduce them):
+- Token pre-check at 1 byte = 1 token refused every real request → now bytes/2 (regression test in `models.test.ts`).
+- WebLLM's default `cache` backend bypasses the worker fetch guard → use `indexeddb`.
+- Preview: `blob:` breaks in-page links in an empty sandbox; `srcdoc` loads the APP on link click → use a `data:` URL.
+- Chrome's `scrollTo()` returns a Promise → never return it from a React effect.
+- Vite 8 refuses a second dev/preview server per project (builds are fine).
+
+## 6. Deploy facts (important)
+
+- driftai.pages.dev is deployed **manually with Wrangler from Sankeerth's computer**, not by Git integration. Pushing to `main` does NOT deploy.
+- The live site's latest deployment is the commit **"Remove the inner focus outline…", which is NOT on GitHub**. Deploying `main` would remove that change. Ask the owner, or have Sankeerth push it first and then merge.
+- A fresh build must match the live site's public settings (`VITE_GOOGLE_CLIENT_ID`, `VITE_API_URL`, `VITE_SITE_BUILDER_ENABLED`, `VITE_ENABLE_NOTE_DICTATION`). The scripts read them from the live JavaScript with `scripts/live-settings.mjs` and refuse to deploy if the sign-in ID can't be found.
+- Deploy only with Wrangler (it bundles `frontend/functions`, which includes the `/api` proxy to Fly). Dashboard drag-and-drop would drop the functions.
+- Commands: `bash scripts/drift-home.sh` (or `DRIFT_SKIP_BATTERY=1 …`). It finds the Pages project by domain and the production branch from Wrangler, then checks `/api/intelligence/capabilities` on the live site.
+- Roll back: Cloudflare dashboard → project → Deployments → previous → Rollback. Or delete `frontend/.env.production` and redeploy to remove the feature.
+
+## 7. How to work on it
+
+```bash
+cd frontend
+npm ci --ignore-scripts
+npm run typecheck
+npm run test:intelligence          # 87 tests
+node --test qa/*.test.mjs          # existing 65 tests
+npm run check:zero-spend
+npm run build
+VITE_DRIFT_INTELLIGENCE_ENABLED=true npx vite --host 127.0.0.1   # then open /intelligence-battery.html
+node scripts/drift-ai-battery.mjs --tests 100                     # needs PLAYWRIGHT_MODULE; see drift-home.sh
+```
+
+Tests run with Node's built-in runner and type stripping (Node ≥ 22.18). Imports use `.ts` extensions, and type-only imports must use `import type`.
+
+## 8. Next tasks, in order
+
+1. **Sort out Sankeerth's unpushed commit** (§6) before any deploy.
+2. **Deploy:** run `scripts/drift-home.sh` on the owner's Mac (or the GitHub workflow once the secrets exist). Confirm Google sign-in still works on the live site afterwards.
+3. **Run the 100-test battery on a real GPU** and read `~/Desktop/Drift-AI-results-*/summary.md`. Release bar: ≥ 90% on websites/edits/questions per model, and correct behaviour on vague and out-of-scope requests. If a model misses it:
+   - Read its failures in `report.json`. Most fixes go in `SITE_SYSTEM_PROMPT` / `SCHEMA_GUIDE` (`site/builder.ts`, `site/document.ts`) or in output budgets (`contracts.ts`).
+   - Rerun with `DRIFT_TESTS=20` while iterating, then the full 100.
+   - If it still fails, mark it `experimental` in the registry. Never hide failures with templates.
+4. **Record measured numbers** in each registry entry's `measured` field (device, cold/warm load, tokens/s) and in `REPORT.md`.
+5. **Look at the generated websites** by eye, not just pass rates. Improve the renderer's design range if needed; Sankeerth's `backend/sites/renderer.py` (`drift-static-4`: 13 schemes, 12 artworks) is a good reference to port into `site/renderer.ts` as trusted CSS.
+6. **Legal:** add model licence notices (Apache-2.0 + NOTICE files) to the site before a public announcement. The converted `mlc-ai` repos state no licence of their own.
+7. **Optional:** app-wide CSP, if one is added: `worker-src 'self'`, `'wasm-unsafe-eval'`, and `connect-src` for huggingface.co plus its CDN redirect hosts and raw.githubusercontent.com. Verify on a real download.
