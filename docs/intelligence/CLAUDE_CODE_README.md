@@ -1,6 +1,23 @@
 # Drift Intelligence — hand-off for Claude Code
 
-Read this fully before changing anything. Written 2026-12-19 by the Claude session that built the feature.
+Read this fully before changing anything. Written 2026-12-19 by the Claude session that built the feature; updated 2026-12-20 00:15 ET.
+
+## 0. Where things stand right now (start here)
+
+- **Not deployed yet.** driftai.pages.dev still runs Sankeerth's last manual deploy (commit `d5eae73`, "Remove the inner focus outline…"). That one-line CSS change is now on GitHub `main` too (commit `88ea42d`), so deploying `main` keeps it.
+- **First real-GPU run happened** (Sankeerth's MacBook Air, Apple GPU via WebGPU, Chrome; `maxBufferSize` 4 GiB, shader-f16 yes). Light model Qwen2.5 1.5B: loads in ~3 s once cached, **~8 tokens/s**, ~65 s per website attempt. Result: **0/3 websites**. Failures:
+  - bike → rejected: `cta` section had `items` and no `link`; hero not first
+  - bookkeeping → rejected: `services` and `faq` sections without `items`
+  - pottery → capacity: the repair prompt (which re-sent the whole rejected draft) overflowed the 4096-token window
+- **Fixed in `af87b27`** (not yet confirmed on a real GPU):
+  - `site/schema.ts`: grammar is now **per section kind** (`anyOf` built from `KIND_RULES`), so xgrammar won't let the model put `items` on a `cta`, and it requires `items`/`link`/`body` where needed.
+  - `site/document.ts` `normalizeTurnShape()`: structural tidy-up **before** strict validation. It strips fields a kind doesn't allow, drops sections missing required content (if enough remain), moves the hero first, and points broken/missing button targets at an existing section. It never invents content; notes go into `assumptions`.
+  - `site/builder.ts`: **compact repair**. Original messages + the rejection reasons, not the rejected draft.
+  - `tests/intelligence/realfailures.test.ts` replays the three failures. 91/91 feature tests, 65/65 qa tests, build OK.
+- **The owner is re-running** `bash ~/drift-all.sh` on the Mac to see whether the fix works on the real model. Ask the user for the Terminal output or for `~/.cache/drift-ai/smoke-<stamp>/summary.md` (it now lists each failure's reason). To print every result:
+  `node -e 'const d=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")); for (const m of d.models) for (const r of (m.results||[])) console.log(r.kind, r.business||"", r.outcome, "|", String(r.detail).slice(0,500))' ~/.cache/drift-ai/smoke-<stamp>/report.json`
+- **If the light model still fails:** try Qwen3.5 4B (`--models qwen35-4b-f16`, ≈2.4 GB download; the Mac has ~7 GB free). Consider making 4B the minimum for **website creation** and keeping 1.5B for specialists/questions only. Also consider raising `contextWindow` for the Qwen2.5 entries to 8192 (Qwen2.5 supports 32k; KV for 1.5B at 8k ≈ 230 MB). Then re-verify GPU memory estimates.
+- **Speed is a product problem even if quality passes:** ~1 minute per site on this Mac. The UI must show progress and allow Stop (it does); say so in the copy.
 
 ## 1. What this is
 
@@ -92,6 +109,17 @@ Bugs found and fixed along the way (so you don't reintroduce them):
 
 ## 6. Deploy facts (important)
 
+**How the owner runs things (Sankeerth's Mac, zsh):**
+```
+cd ~ && for f in mac-cleanup drift-deploy-home drift-all; do curl -fsSL "https://raw.githubusercontent.com/SankeerthMallesh/DriftAi/main/scripts/$f.sh" -o ~/$f.sh || break; done && bash ~/drift-all.sh
+```
+- `scripts/drift-all.sh`: optional cleanup (`mac-cleanup.sh`, asks y/n per item), then a check of local DriftAI repos for unsaved/unpushed work (asks "Deploy anyway?"), then `drift-deploy-home.sh`. It uses `DRIFT_SKIP_BATTERY=1` when there's under 15 GB free (the Mac has ~7 GB).
+- `scripts/drift-deploy-home.sh`: clone/update `~/DriftAi-home` → npm ci → typecheck/tests/zero-spend/build → **real-GPU smoke test (6 tests, light model)** → deploy **only if the smoke test made ≥ 1 valid website** → optional 100-test battery.
+- Don't use bash brace globbing in one-liners for the user (zsh expands it). That broke once.
+- Sankeerth's `~/DriftAi` has ~30 modified and ~30 untracked files on an old `main` (10 behind). They're probably not live. Don't commit them for him; the repo is public.
+
+
+
 - driftai.pages.dev is deployed **manually with Wrangler from Sankeerth's computer**, not by Git integration. Pushing to `main` does NOT deploy.
 - The live site's latest deployment is the commit **"Remove the inner focus outline…", which is NOT on GitHub**. Deploying `main` would remove that change. Ask the owner, or have Sankeerth push it first and then merge.
 - A fresh build must match the live site's public settings (`VITE_GOOGLE_CLIENT_ID`, `VITE_API_URL`, `VITE_SITE_BUILDER_ENABLED`, `VITE_ENABLE_NOTE_DICTATION`). The scripts read them from the live JavaScript with `scripts/live-settings.mjs` and refuse to deploy if the sign-in ID can't be found.
@@ -117,7 +145,8 @@ Tests run with Node's built-in runner and type stripping (Node ≥ 22.18). Impor
 
 ## 8. Next tasks, in order
 
-1. **Sort out Sankeerth's unpushed commit** (§6) before any deploy.
+1. ~~Sort out Sankeerth's unpushed commit~~ Done (`88ea42d`).
+1. **Get the smoke test passing on the real Mac** (§0), then deploy.
 2. **Deploy:** run `scripts/drift-home.sh` on the owner's Mac (or the GitHub workflow once the secrets exist). Confirm Google sign-in still works on the live site afterwards.
 3. **Run the 100-test battery on a real GPU** and read `~/Desktop/Drift-AI-results-*/summary.md`. Release bar: ≥ 90% on websites/edits/questions per model, and correct behaviour on vague and out-of-scope requests. If a model misses it:
    - Read its failures in `report.json`. Most fixes go in `SITE_SYSTEM_PROMPT` / `SCHEMA_GUIDE` (`site/builder.ts`, `site/document.ts`) or in output budgets (`contracts.ts`).
