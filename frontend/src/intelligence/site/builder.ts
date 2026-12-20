@@ -7,6 +7,7 @@
 import { DEADLINES, LIMITS, OUTPUT_BUDGET, type ChatMessage, type FailureCode, type IntelligenceProvider, type Origin } from '../contracts.ts'
 import { ConstraintLedger, type Constraint } from '../context.ts'
 import { safeParseJson } from '../json.ts'
+import { getModel } from '../modelRegistry.ts'
 import { randomId, StoreConflict, type ProjectStore, type RevisionRecord } from '../storage.ts'
 import { dataIssues, normalizeTurnShape, parseBuilderTurn, SCHEMA_GUIDE, type BuilderTurn, type SiteDocument } from './document.ts'
 import { applyEdits, describeChanges, diffDocuments, heroId, scopeIssues, type Change, type EditScope } from './editor.ts'
@@ -53,12 +54,16 @@ export function editScopeFor(ledger: ConstraintLedger, base: SiteDocument | null
   return { kind: 'any' }
 }
 
-export function buildSiteMessages(base: SiteDocument | null, userText: string, constraints: string, history: ReadonlyArray<{ role: 'user' | 'assistant'; text: string }>): ChatMessage[] {
+/** Asked of light models creating a site: a shorter draft finishes well inside the time limit
+ *  on a slow GPU and gives a small model less room to make mistakes. */
+export const COMPACT_DRAFT = 'Keep this draft compact so it finishes quickly: 4 to 6 sections, each body one or two short sentences, at most 4 items in any list, at most 4 highlights.'
+
+export function buildSiteMessages(base: SiteDocument | null, userText: string, constraints: string, history: ReadonlyArray<{ role: 'user' | 'assistant'; text: string }>, compact = false): ChatMessage[] {
   const recent = history.slice(-4).map(h => `${h.role === 'user' ? 'User' : 'Drift'}: ${h.text.slice(0, 400)}`).join('\n')
   const current = base ? JSON.stringify(base) : 'none yet'
   const instruction = base
     ? 'There is a current site. Unless the user clearly asks to start over, return "edit" with the smallest operations, "answer" for questions about it, or "clarify".'
-    : 'There is no site yet. Return "create" with an original document, or "clarify" if the business is unclear.'
+    : `There is no site yet. Return "create" with an original document, or "clarify" if the business is unclear.${compact ? ` ${COMPACT_DRAFT}` : ''}`
   return [
     { role: 'system', content: `${SITE_SYSTEM_PROMPT}\n\n${SCHEMA_GUIDE}` },
     {
@@ -68,10 +73,10 @@ export function buildSiteMessages(base: SiteDocument | null, userText: string, c
   ]
 }
 
-async function runOnce(input: BuilderTurnInput, messages: ChatMessage[], maxOutputTokens: number, jsonSchema?: string): Promise<{ ok: true; text: string; origin: Origin } | { ok: false; code: FailureCode; message: string; cutoff?: boolean }> {
+async function runOnce(input: BuilderTurnInput, messages: ChatMessage[], maxOutputTokens: number, deadlineMs: number, jsonSchema?: string): Promise<{ ok: true; text: string; origin: Origin } | { ok: false; code: FailureCode; message: string; cutoff?: boolean }> {
   let text = ''
   for await (const ev of input.provider.generate(
-    { runId: randomId('run_'), task: 'site', modelId: input.modelId, messages, maxOutputTokens, deadlineMs: DEADLINES.generationMs, jsonMode: true, jsonSchema, temperature: 0.5, seed: input.seed },
+    { runId: randomId('run_'), task: 'site', modelId: input.modelId, messages, maxOutputTokens, deadlineMs, jsonMode: true, jsonSchema, temperature: 0.5, seed: input.seed },
     input.signal,
   )) {
     if (ev.kind === 'error') return { ok: false, code: ev.code, message: ev.detail ?? ev.code }
@@ -137,15 +142,16 @@ export async function runBuilderTurn(input: BuilderTurnInput): Promise<BuilderOu
   const constraints = ledger.active('site')
   const scopeRule = editScopeFor(ledger, base)
   const supplied = [input.userText, ...input.history.filter(h => h.role === 'user').map(h => h.text)].join('\n')
-  const messages = buildSiteMessages(base, input.userText, ledger.describe('site'), input.history)
+  const messages = buildSiteMessages(base, input.userText, ledger.describe('site'), input.history, !base && !!getModel(input.modelId)?.lowResource)
   const budget = base ? OUTPUT_BUDGET.siteEdit : OUTPUT_BUDGET.siteCreate
+  const deadlineMs = base ? DEADLINES.generationMs : DEADLINES.siteCreateMs
   const schema = builderTurnSchema(!!base)
 
   await store.startRun(scope, projectId, input.turnId)
   const finish = (status: 'done' | 'failed' | 'canceled') => store.finishRun(scope, input.turnId, status).catch(() => undefined)
 
   input.onStatus?.('generating')
-  const first = await runOnce(input, messages, budget, schema)
+  const first = await runOnce(input, messages, budget, deadlineMs, schema)
   if (!first.ok) {
     await finish(first.code === 'canceled' ? 'canceled' : 'failed')
     return { kind: 'failed', code: first.code, message: first.message }
@@ -170,7 +176,7 @@ export async function runBuilderTurn(input: BuilderTurnInput): Promise<BuilderOu
       ...messages.slice(0, -1),
       { ...last, content: `${last.content}\n\nA previous attempt was rejected for these reasons, so avoid them:\n- ${reasons}\nThe first section must be the hero. Return one JSON object only.` },
     ]
-    const second = await runOnce(input, repairMessages, budget, schema)
+    const second = await runOnce(input, repairMessages, budget, deadlineMs, schema)
     if (!second.ok) {
       await finish(second.code === 'canceled' ? 'canceled' : 'failed')
       return { kind: 'failed', code: second.code, message: second.message }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { ConstraintLedger } from '../../src/intelligence/context.ts'
-import { manualEdit, restoreRevision, runBuilderTurn, starterDocument } from '../../src/intelligence/site/builder.ts'
+import { DEADLINES } from '../../src/intelligence/contracts.ts'
+import { buildSiteMessages, COMPACT_DRAFT, manualEdit, restoreRevision, runBuilderTurn, starterDocument } from '../../src/intelligence/site/builder.ts'
 import { renderSite, sha256Hex } from '../../src/intelligence/site/renderer.ts'
 import { MemoryStore, StoreConflict } from '../../src/intelligence/storage.ts'
 import { bikeDoc, create, FixtureProvider } from './helpers.ts'
@@ -144,5 +145,35 @@ describe('builder turn flow (fixture transport, labelled "fixture")', () => {
   test('the local starter is labelled deterministic and valid', async () => {
     const html = renderSite(starterDocument('Clay Corner <b>', 'Pottery classes https://x'))
     assert.ok(!html.includes('<b>') && !html.includes('https://x'))
+  })
+})
+
+describe('time and size for a new site (real GPU: pottery hit the 120 s limit at 1,047 tokens)', () => {
+  test('a new site gets the longer limit, on the first try and on the repair', async () => {
+    const s = await setup()
+    const provider = new FixtureProvider(['{"kind":"create","document":{}}', create(bikeDoc())])
+    const out = await turn(s, provider, 'Bike repair site', 't1')
+    assert.equal(out.kind, 'committed')
+    assert.equal(provider.calls.length, 2)
+    for (const c of provider.calls) assert.equal(c.deadlineMs, DEADLINES.siteCreateMs)
+    assert.ok(DEADLINES.siteCreateMs >= 2 * DEADLINES.generationMs)
+  })
+  test('the light model is asked for a compact draft, on the first try and on the repair', async () => {
+    const s = await setup()
+    const provider = new FixtureProvider(['{"kind":"create","document":{}}', create(bikeDoc())])
+    await turn(s, provider, 'Bike repair site', 't1')
+    for (const c of provider.calls) assert.ok(c.messages.at(-1)!.content.includes(COMPACT_DRAFT))
+  })
+  test('larger models and edits are not asked for a compact draft; edits keep the normal limit', async () => {
+    const s = await setup()
+    const big = new FixtureProvider([create(bikeDoc())])
+    await runBuilderTurn({ provider: big, modelId: 'qwen35-9b-f16', store: s.store, scope: s.scope, projectId: s.projectId, userText: 'Bike repair site', turnId: 't1', ledger: s.ledger, history: [], signal: new AbortController().signal })
+    assert.ok(!big.calls[0].messages.at(-1)!.content.includes(COMPACT_DRAFT))
+    const edit = buildSiteMessages(bikeDoc(), 'Change the headline', '', [], false)
+    assert.ok(!edit.at(-1)!.content.includes(COMPACT_DRAFT))
+    const light = new FixtureProvider(['{"kind":"clarify","question":"Which part?"}'])
+    await turn(s, light, 'Change the headline', 't2')
+    assert.equal(light.calls[0].deadlineMs, DEADLINES.generationMs)
+    assert.ok(!light.calls[0].messages.at(-1)!.content.includes(COMPACT_DRAFT))
   })
 })

@@ -109,6 +109,9 @@ export const OUTPUT_BUDGET = { advisor: 384, siteCreate: 2_048, siteEdit: 768, g
 
 export const DEADLINES = {
   generationMs: 120_000,
+  /** A whole new site is ~1,000-1,300 output tokens. The light model on an Apple GPU wrote 9-17
+   *  tokens/s in real runs (2026-12-20), so 120 s cut off drafts that were nearly done. */
+  siteCreateMs: 240_000,
   /** Model download + init. Large first downloads on slow links can legitimately take a while. */
   downloadMs: 30 * 60_000,
   cancelGraceMs: 3_000,
