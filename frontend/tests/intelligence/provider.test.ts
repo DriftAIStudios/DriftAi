@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { RunEvent, RunRequest } from '../../src/intelligence/contracts.ts'
-import { LocalProvider, mapEngineError, type ChunkLike, type EngineLike, type LocalProviderDeps, type WorkerLike } from '../../src/intelligence/localProvider.ts'
+import { ANY_JSON_OBJECT, LocalProvider, mapEngineError, type ChunkLike, type EngineLike, type LocalProviderDeps, type WorkerLike } from '../../src/intelligence/localProvider.ts'
 
 const GOOD_PROBE = { secureContext: true, webgpu: true, adapter: true, features: ['shader-f16'], maxBufferSize: 1 << 30, maxStorageBufferBindingSize: 1 << 30 }
 
@@ -202,9 +202,11 @@ describe('grammar fallback (second real-GPU run: GrammarMatcherInitError on the 
         completions: {
           create: async (r: Record<string, unknown>) => {
             requests.push(r)
-            const withSchema = !!(r.response_format as { schema?: string } | undefined)?.schema
+            const schema = (r.response_format as { schema?: unknown } | undefined)?.schema
             return (async function* (): AsyncGenerator<ChunkLike> {
-              if (withSchema) {
+              // Like WebLLM 0.2.89: no schema string fails; the full schema fails as on the real GPU.
+              if (typeof schema !== 'string') throw new Error('GrammarMatcherInitError: Cannot pass non-string to std::string')
+              if (schema !== ANY_JSON_OBJECT) {
                 const err = new Error('Failed to initialize the grammar matcher for response format `json_object`: Aborted().')
                 err.name = 'GrammarMatcherInitError'
                 throw err
@@ -220,13 +222,13 @@ describe('grammar fallback (second real-GPU run: GrammarMatcherInitError on the 
     }
     const p = new LocalProvider(deps(engine))
     await p.prepare('qwen25-1_5b-f16', new AbortController().signal, {})
-    const ev = await collect(p.generate(req({ task: 'site', jsonMode: true, jsonSchema: '{"type":"object"}' }), new AbortController().signal))
+    const ev = await collect(p.generate(req({ task: 'site', jsonMode: true, jsonSchema: '{"type":"object","x":1}' }), new AbortController().signal))
     const done = ev.at(-1) as Extract<RunEvent, { kind: 'complete' }>
     assert.equal(done.kind, 'complete', JSON.stringify(ev))
     assert.equal(done.text, '{"ok":true}')
     assert.equal(requests.length, 2)
-    assert.ok((requests[0].response_format as { schema?: string }).schema)
-    assert.equal((requests[1].response_format as { schema?: string }).schema, undefined)
+    assert.equal((requests[0].response_format as { schema?: string }).schema, '{"type":"object","x":1}')
+    assert.equal((requests[1].response_format as { schema?: string }).schema, ANY_JSON_OBJECT)
   })
 
   test('other errors on the first chunk are not retried', async () => {

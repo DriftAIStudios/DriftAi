@@ -70,6 +70,9 @@ export function stripThinking(text: string): string {
   return text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, '').replace(/^\s*<think>[\s\S]*$/i, '')
 }
 
+/** Fallback grammar when the full schema can't be used: any JSON object (validation still applies). */
+export const ANY_JSON_OBJECT = '{"type":"object"}'
+
 export function mapEngineError(e: unknown, online = true): IntelligenceError {
   if (e instanceof IntelligenceError) return e
   const name = e instanceof Error ? e.name : ''
@@ -257,7 +260,10 @@ export class LocalProvider implements IntelligenceProvider {
         max_tokens: request.maxOutputTokens,
         temperature: request.temperature ?? 0.4,
         ...(request.seed !== undefined ? { seed: request.seed } : {}),
-        ...(request.jsonMode ? { response_format: { type: 'json_object', ...(schema && request.jsonSchema ? { schema: request.jsonSchema } : {}) } } : {}),
+        // WebLLM 0.2.89 compiles every json_object request as a JSON Schema, so it always needs a
+        // schema string: without one it fails with "Cannot pass non-string to std::string"
+        // (seen on a real GPU). The fallback uses the smallest schema: any JSON object.
+        ...(request.jsonMode ? { response_format: { type: 'json_object', schema: schema && request.jsonSchema ? request.jsonSchema : ANY_JSON_OBJECT } } : {}),
         // Qwen3-family models "think" first by default; that burns the 4k context and time.
         ...(model.thinking ? { extra_body: { enable_thinking: false } } : {}),
       })
@@ -265,7 +271,7 @@ export class LocalProvider implements IntelligenceProvider {
       // The rejection can come when the request is created or, with streaming, on the first chunk
       // (xgrammar builds its matcher during prefill), so both places fall back, once.
       let schemaOn = !!(request.jsonMode && request.jsonSchema)
-      const grammarFailed = (err: unknown) => schemaOn && /grammar|schema|xgrammar|json_schema/i.test(String(err instanceof Error ? `${err.name} ${err.message}` : err))
+      const grammarFailed = (err: unknown) => schemaOn && /grammar|schema|xgrammar|json_schema|std::string/i.test(String(err instanceof Error ? `${err.name} ${err.message}` : err))
       const create = () => engine.chat.completions.create(body(true)).catch(err => {
         if (grammarFailed(err)) {
           schemaOn = false
