@@ -1,8 +1,8 @@
 /**
  * Explicit, free-only routing. Order is fixed:
  *   1. authorised deterministic intent  → trusted function (origin = deterministic)
- *   2. local model ready/initialisable + user consented → local inference, never remote
- *   3. user explicitly chose free cloud AND every free-only gate passed → one free binding call
+ *   2. user explicitly chose free cloud for this turn AND every free-only gate passed → free cloud
+ *   3. local model ready/initialisable + user consented → local inference
  *   4. otherwise → honest unavailable state with safe alternatives
  * There is no silent cloud failover, no ambient provider selection, no paid path.
  */
@@ -46,8 +46,10 @@ export type Route =
 export function decide(state: RouteState, deterministic: DeterministicAction | null): Route {
   if (deterministic) return { kind: 'deterministic', action: deterministic }
   if (!state.flags.enabled) return { kind: 'unavailable', reason: 'Drift Intelligence is turned off in this build.', alternatives: ['simulator', 'calculator'] }
+  // The person explicitly chose the free cloud for this turn (for example on a slow device).
+  const cloudOk = state.flags.freeCloudDisplay && state.userChoseCloud && state.cloudReady && state.cloudConsentForTurn
+  if (cloudOk) return { kind: 'cloud' }
   if (state.flags.localAi && state.localSupported !== false && state.localConsent) return { kind: 'local', needsPrepare: !state.localReady }
-  if (state.flags.freeCloudDisplay && state.userChoseCloud && state.cloudReady && state.cloudConsentForTurn) return { kind: 'cloud' }
   const reason = state.localSupported === false
     ? 'This device or browser cannot run the local model.'
     : !state.localConsent

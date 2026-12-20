@@ -5,6 +5,7 @@
  */
 import type { IntelligenceProvider, RunEvent, RunRequest } from './contracts.ts'
 import type { ClientFlags } from './router.ts'
+import { builderTurnSchema } from './site/schema.ts'
 
 export const CLOUD_CONSENT_VERSION = 'drift-cloud-consent-1'
 
@@ -12,6 +13,49 @@ export interface CloudTurnConsent {
   version: string
   /** Exactly what the user saw and approved leaving the device. */
   approvedText: string
+}
+
+/** Tells the server which site grammar the builder asked for, so it can use JSON Mode with it. */
+function hasSiteOf(request: RunRequest): { hasSite?: boolean } {
+  if (request.task !== 'site' || !request.jsonSchema) return {}
+  if (request.jsonSchema === builderTurnSchema(true)) return { hasSite: true }
+  if (request.jsonSchema === builderTurnSchema(false)) return { hasSite: false }
+  return {}
+}
+
+export interface CloudStatus {
+  ready: boolean
+  modelAlias: string | null
+}
+
+/** Asks the server whether the free cloud route is configured. Any failure means "not ready". */
+export async function fetchCloudStatus(fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<CloudStatus> {
+  try {
+    const res = await fetchImpl('/api/intelligence/capabilities', { credentials: 'same-origin' })
+    const data = (await res.json()) as { freeCloud?: { ready?: unknown; modelAlias?: unknown } }
+    const ready = res.ok && data.freeCloud?.ready === true && typeof data.freeCloud.modelAlias === 'string'
+    return { ready, modelAlias: ready ? (data.freeCloud!.modelAlias as string) : null }
+  } catch {
+    return { ready: false, modelAlias: null }
+  }
+}
+
+/**
+ * Wraps the cloud provider for a turn the person sent with the cloud option switched on: the send
+ * button is the approval, and it covers that turn's model calls (the draft and at most one format
+ * repair). Each call is approved for exactly the text it sends.
+ */
+export function approvedForTurn(cloud: CloudProvider): IntelligenceProvider {
+  return {
+    origin: cloud.origin,
+    prepare: () => cloud.prepare(),
+    dispose: () => cloud.dispose(),
+    generate(request, signal) {
+      const approvedText = request.messages.filter(m => m.role !== 'system').map(m => m.content).join('\n\n')
+      cloud.grantConsentForNextTurn({ version: CLOUD_CONSENT_VERSION, approvedText })
+      return cloud.generate(request, signal)
+    },
+  }
 }
 
 export class CloudProvider implements IntelligenceProvider {
@@ -51,7 +95,7 @@ export class CloudProvider implements IntelligenceProvider {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json', 'x-drift-request': 'intelligence' },
-        body: JSON.stringify({ requestId: request.runId.replace(/[^A-Za-z0-9_-]/g, '').padEnd(8, '0').slice(0, 64), task: request.task, modelAlias: request.modelId, consentVersion: CLOUD_CONSENT_VERSION, messages: outgoing }),
+        body: JSON.stringify({ requestId: request.runId.replace(/[^A-Za-z0-9_-]/g, '').padEnd(8, '0').slice(0, 64), task: request.task, modelAlias: request.modelId, consentVersion: CLOUD_CONSENT_VERSION, messages: outgoing, maxOutputTokens: request.maxOutputTokens, ...hasSiteOf(request) }),
         signal,
       })
     } catch {

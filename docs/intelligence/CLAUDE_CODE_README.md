@@ -31,7 +31,7 @@ Read this fully before changing anything. Written 2026-12-19 by the Claude sessi
 
 1. **Zero cost.** No paid APIs, billing, paid services, trials, credits or upgrades. Never suggest changing this to fix an error. `frontend/scripts/check-zero-spend.mjs` fails the build if the feature mentions a paid SDK, provider endpoint, key name, AI Gateway or the legacy paid routes `/api/bots/chat` and `/api/decision-brief`.
 2. **Never call the paid routes from the feature.** `backend/llm.py`, `backend/bots.py` and `backend/sites/providers/anthropic.py` (Sankeerth's server builder) can incur cost. They are untouched; leave them alone unless the owner asks.
-3. **The optional Cloudflare free-cloud route stays OFF.** `frontend/server/intelligence/freeChat.js` always returns 503 here (`APPROVED_FREE_MODELS` is empty and there is no verified session or limiter). Don't wire it up.
+3. **The Cloudflare free-cloud route is a backup for slow devices (owner decision, 2026-12-20).** It stays off until the owner sets it up on Cloudflare (`docs/intelligence/FREE_CLOUD_SETUP.md`). It needs sign-in, uses only Workers AI's free allocation (a D1 daily ledger caps reserved neurons at 9,000/day, never above 9,500), and never retries. No other paid or cloud path.
 4. **Model output is untrusted.** It's parsed strictly, validated, rendered by trusted code, previewed in an empty-sandbox iframe, and never executed. Keep it that way.
 5. **Don't invent results.** A fixture or mock is never "the model worked". Only `intelligence-battery.html` on a real GPU measures model quality.
 6. **Ask before deploying or pushing to `main`**, and check §6 (Sankeerth's unpushed commit) first.

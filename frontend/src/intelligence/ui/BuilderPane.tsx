@@ -2,6 +2,7 @@ import { ArrowUp, Download, History, Monitor, PencilLine, Plus, Smartphone, Squa
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { LIMITS, ORIGIN_LABEL, type Origin } from '../contracts.ts'
 import { ConstraintLedger } from '../context.ts'
+import { approvedForTurn, CloudProvider, fetchCloudStatus, type CloudStatus } from '../cloudProvider.ts'
 import { decide, deterministicSiteIntent, readClientFlags } from '../router.ts'
 import { manualEdit, restoreRevision, runBuilderTurn, starterDocument } from '../site/builder.ts'
 import { RENDERER_VERSION, renderSite, safeFileName, sha256Hex } from '../site/renderer.ts'
@@ -11,7 +12,7 @@ import SitePreview, { downloadHtml } from './SitePreview.tsx'
 import type { LocalAi } from './useLocalAi.ts'
 
 const FLAGS = readClientFlags(import.meta.env as Record<string, unknown>)
-const STAGES: Record<string, string> = { generating: 'Writing the draft on this device…', validating: 'Checking the draft…', repairing: 'Fixing the draft’s format (one retry)…', rendering: 'Building the page…', saving: 'Saving…' }
+const STAGES: Record<string, string> = { generating: 'Writing the draft…', validating: 'Checking the draft…', repairing: 'Fixing the draft’s format (one retry)…', rendering: 'Building the page…', saving: 'Saving…' }
 
 function OriginTag({ origin }: { origin: Origin | null }) {
   if (!origin) return null
@@ -33,6 +34,18 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
   const [panel, setPanel] = useState<'none' | 'versions' | 'edit' | 'starter'>('none')
   const [notice, setNotice] = useState<string | null>(null)
   const run = useRef<AbortController | null>(null)
+  const [cloud, setCloud] = useState<CloudStatus>({ ready: false, modelAlias: null })
+  const [cloudChoice, setCloudChoice] = useState<boolean | null>(null)
+  const cloudProvider = useMemo(() => new CloudProvider(FLAGS), [])
+  // Default to the cloud only where this device can't run the local model at all.
+  const useCloud = cloud.ready && (cloudChoice ?? ai.supported === false)
+
+  useEffect(() => {
+    if (!FLAGS.freeCloudDisplay) return
+    let live = true
+    void fetchCloudStatus().then(s => { if (live) setCloud(s) })
+    return () => { live = false }
+  }, [])
   const log = useRef<HTMLDivElement>(null)
 
   const refresh = useCallback(async (pid: string | null) => {
@@ -114,8 +127,10 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
       await say(pid, 'assistant', ai.ready ? `${ai.model?.label} is loaded on this device.` : 'No model is loaded.', 'deterministic')
       return refresh(pid)
     }
-    const route = decide({ flags: FLAGS, localSupported: ai.supported, localReady: ai.ready, localConsent: ai.consented || ai.ready, userChoseCloud: false, cloudReady: false, cloudConsentForTurn: false }, null)
-    if (route.kind !== 'local' || !ai.ready || !ai.model) {
+    // Sending with the cloud option on is the approval for this turn's cloud calls.
+    const route = decide({ flags: FLAGS, localSupported: ai.supported, localReady: ai.ready, localConsent: ai.consented || ai.ready, userChoseCloud: useCloud, cloudReady: cloud.ready, cloudConsentForTurn: useCloud }, null)
+    const onCloud = route.kind === 'cloud' && !!cloud.modelAlias
+    if (!onCloud && (route.kind !== 'local' || !ai.ready || !ai.model)) {
       await say(pid, 'assistant', `${route.kind === 'unavailable' ? route.reason : 'Start the local AI first (above).'} Meanwhile you can edit text by hand or start from a plain local template.`, 'deterministic', 'error')
       return refresh(pid)
     }
@@ -125,7 +140,9 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
     setView('chat')
     try {
       const history = messages.slice(-6).map(m => ({ role: m.role, text: m.text }))
-      const out = await runBuilderTurn({ provider: ai.provider, modelId: ai.model.id, store, scope, projectId: pid, userText, turnId: randomId('t_'), ledger, history, signal: ctrl.signal, onStatus: s => setStage(s) })
+      const provider = onCloud ? approvedForTurn(cloudProvider) : ai.provider
+      const modelId = onCloud ? cloud.modelAlias! : ai.model!.id
+      const out = await runBuilderTurn({ provider, modelId, store, scope, projectId: pid, userText, turnId: randomId('t_'), ledger, history, signal: ctrl.signal, onStatus: s => setStage(s) })
       if (out.kind === 'committed') {
         const extra = out.assumptions.length ? `\nAssumptions to check: ${out.assumptions.join(' · ')}` : ''
         await say(pid, 'assistant', `${out.reply}${out.repaired ? ' (format fixed on one retry)' : ''}${extra}`, out.origin)
@@ -163,7 +180,23 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
       </div>
 
       <section aria-label="Website chat" className={`flex min-h-0 flex-col gap-3 ${view === 'preview' ? 'max-lg:hidden' : ''}`}>
-        <ModelPanel ai={ai} compact={ai.ready} />
+        {cloud.ready && (
+          <div role="radiogroup" aria-label="Where the AI runs" className="flex flex-col gap-2 rounded-2xl border border-line bg-surface-1 p-3 text-sm">
+            <div className="flex gap-2">
+              {([[false, 'This device'], [true, 'Drift cloud (free)']] as const).map(([value, label]) => (
+                <button key={label} type="button" role="radio" aria-checked={useCloud === value} disabled={busy || (!value && ai.supported === false)}
+                  onClick={() => setCloudChoice(value)}
+                  className={`min-h-11 flex-1 rounded-xl border px-3 ${useCloud === value ? 'border-rail bg-surface-2 text-ink' : 'border-line text-soft'}`}>{label}</button>
+              ))}
+            </div>
+            <p className="text-[13px] text-soft">
+              {useCloud
+                ? 'Your messages and the current draft are sent to Cloudflare’s free AI when you press Send. Needs sign-in, with a daily limit.'
+                : 'Runs in this browser. Nothing leaves your device. Slow on older computers.'}
+            </p>
+          </div>
+        )}
+        {!useCloud && <ModelPanel ai={ai} compact={ai.ready} />}
         <div className="flex flex-wrap items-center gap-2">
           <label className="sr-only" htmlFor="intel-project">Project</label>
           <select id="intel-project" className="min-h-11 min-w-0 flex-1 rounded-xl border border-line bg-surface-1 px-3 text-sm" value={projectId ?? ''} onChange={e => { const id = e.target.value || null; setProjectId(id); void refresh(id) }}>
@@ -191,7 +224,7 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
               {m.role === 'assistant' && <p className="mt-1"><OriginTag origin={m.origin} />{m.status === 'error' && <span className="ml-2 text-[12px] text-bad">not applied</span>}</p>}
             </div>
           ))}
-          {stage && <p className="text-sm text-soft">{STAGES[stage] ?? stage}</p>}
+          {stage && <p className="text-sm text-soft">{stage === 'generating' ? (useCloud ? 'Writing the draft with the free cloud AI…' : 'Writing the draft on this device…') : (STAGES[stage] ?? stage)}</p>}
         </div>
         <form onSubmit={e => void send(e)} className="flex items-end gap-2">
           <label className="sr-only" htmlFor="intel-site-input">Message for the website builder</label>

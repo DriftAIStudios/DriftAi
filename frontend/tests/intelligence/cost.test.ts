@@ -79,9 +79,12 @@ describe('routing (COST-02)', () => {
     assert.equal(decide({ ...base, flags: { ...flags, freeCloudDisplay: true } }, null).kind, 'unavailable', 'cloud not ready')
     assert.equal(decide({ ...base, flags: { ...flags, freeCloudDisplay: true }, cloudReady: true, cloudConsentForTurn: false }, null).kind, 'unavailable', 'no consent this turn')
   })
-  test('deterministic intent wins; local wins over cloud', () => {
+  test('deterministic intent wins; local wins over cloud unless the person chose the cloud', () => {
     assert.equal(decide(base, 'undo').kind, 'deterministic')
-    assert.equal(decide({ ...base, localSupported: true, localConsent: true, flags: { ...flags, freeCloudDisplay: true }, cloudReady: true }, null).kind, 'local')
+    const both = { ...base, localSupported: true, localConsent: true, flags: { ...flags, freeCloudDisplay: true }, cloudReady: true }
+    assert.equal(decide({ ...both, userChoseCloud: false }, null).kind, 'local')
+    assert.equal(decide({ ...both, userChoseCloud: true, cloudConsentForTurn: false }, null).kind, 'local', 'no approval this turn')
+    assert.equal(decide({ ...both, userChoseCloud: true, cloudConsentForTurn: true }, null).kind, 'cloud', 'explicit choice for a slow device')
   })
   test('the cloud adapter makes no request when the flag is off or consent is missing', async () => {
     const off = new CloudProvider(readClientFlags({ VITE_DRIFT_INTELLIGENCE_ENABLED: 'true' }), globalThis.fetch)
@@ -193,7 +196,7 @@ describe('optional cloud route, mocked binding only', () => {
     assert.equal(res.status, 200)
     assert.equal(calls(), 1)
     assert.equal(seen!.model, '@cf/test/model')
-    assert.equal(seen!.opts.max_tokens, 768)
+    assert.equal(seen!.opts.max_tokens, 384, 'advisor answers are capped at 384 tokens')
     assert.equal(seen!.opts.messages[0].role, 'system')
   })
   test('provider daily exhaustion (3036) → 429 with next UTC midnight; capacity (3040) → 503; no retry', async () => {
