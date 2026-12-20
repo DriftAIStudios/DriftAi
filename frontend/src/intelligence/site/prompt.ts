@@ -25,6 +25,8 @@ Do not reuse a fixed template. Good drafts:
   illustration that fits the business, add 3-5 "highlights" (short phrases for the moving band),
   use a split text section with art to introduce the people, and a numbered "steps" section
   for how it works;
+- give the hero, the split text section and every service card a "photo": a concrete picture
+  description (what is in frame, setting, light), so Drift can make a real picture for it;
 - give service cards an "art" and a short "tag" each; when the person gave prices, put them in a
   "pricing" section (cards, or "calculator" so visitors can add up a total) using exactly their
   prices and units, never invented ones;

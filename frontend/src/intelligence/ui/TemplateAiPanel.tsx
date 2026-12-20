@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { CloudStatus } from '../cloudProvider.ts'
-import { cloudStatus, setCloudOn } from '../shared.ts'
+import { cloudStatus, imageStatus, setCloudOn, setPicturesOn } from '../shared.ts'
 import ModelPanel from './ModelPanel.tsx'
 import { useLocalAi } from './useLocalAi.ts'
 
@@ -9,9 +9,11 @@ import { useLocalAi } from './useLocalAi.ts'
 export default function TemplateAiPanel() {
   const ai = useLocalAi()
   const [cloud, setCloud] = useState<CloudStatus | null>(null)
+  const [pics, setPics] = useState(false)
   useEffect(() => {
     let live = true
     void cloudStatus().then(c => live && setCloud(c))
+    void imageStatus().then(i => live && setPics(i.ready))
     return () => {
       live = false
     }
@@ -21,12 +23,17 @@ export default function TemplateAiPanel() {
       {cloud?.ready && (
         <div className="drift-ai-cloud">
           <p><strong>Drift Cloud AI</strong>: best quality, free, usually ready in seconds.</p>
-          <p className="drift-ai-note">Each message you send in this chat goes to Drift’s free cloud AI ({cloud.modelAlias}{cloud.modelAlias === 'gpt-oss-120b' ? ', run by Groq' : ', run by Cloudflare'}) to write the site. Don’t include private details. There’s a daily free limit; after that the on-device AI can take over.</p>
-          <button type="button" className="drift-ai-cloud-on" onClick={() => setCloudOn(cloud.modelAlias)}>Turn on Drift Cloud AI</button>
+          <p className="drift-ai-note">Each message you send in this chat goes to Drift’s free cloud AI ({cloud.modelAlias}{cloud.modelAlias === 'gpt-oss-120b' ? ', run by Groq' : ', run by Cloudflare'}) to write the site{pics ? ', and short picture descriptions go to Cloudflare’s free image AI to make real pictures' : ''}. Don’t include private details. There’s a daily free limit; after that Drift uses the on-device AI and illustrations.</p>
+          <button type="button" className="drift-ai-cloud-on" onClick={() => { setPicturesOn(pics); setCloudOn(cloud.modelAlias) }}>Turn on Drift Cloud AI</button>
           <p className="drift-ai-or">Or keep everything on this device:</p>
         </div>
       )}
       <ModelPanel ai={ai} compact={ai.ready} />
+      {!cloud?.ready && pics && (
+        <p className="drift-ai-note drift-ai-pics">
+          <label><input type="checkbox" onChange={e => setPicturesOn(e.currentTarget.checked)} /> Also make real pictures with Cloudflare’s free image AI (short picture descriptions leave this device)</label>
+        </p>
+      )}
       {ai.ready && <p className="drift-ai-ready">On-device AI is on. Describe any business; your words stay on this device.</p>}
     </div>
   )

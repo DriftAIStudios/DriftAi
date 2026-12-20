@@ -3,6 +3,7 @@ import { approvedForTurn, CloudProvider, fetchCloudStatus, type CloudStatus } fr
 import type { IntelligenceProvider } from './contracts.ts'
 import { defaultLocalDeps, LocalProvider } from './localProvider.ts'
 import { readClientFlags } from './router.ts'
+import { fetchImageStatus, type ImageStatus } from './images.ts'
 
 let shared: LocalProvider | null = null
 export function localProvider(): LocalProvider {
@@ -43,4 +44,24 @@ export function cloudTurnProvider(): IntelligenceProvider {
 export function onCloudChange(fn: () => void): () => void {
   listeners.add(fn)
   return () => listeners.delete(fn)
+}
+
+let images: Promise<ImageStatus> | null = null
+let pictures = false
+
+/** Whether the server can make free AI pictures. Cached per tab. */
+export function imageStatus(): Promise<ImageStatus> {
+  if (!FLAGS.freeCloudDisplay) return Promise.resolve({ ready: false })
+  images ??= fetchImageStatus()
+  return images
+}
+
+/** The person turned AI pictures on (after the disclosure) or off for this tab. */
+export function setPicturesOn(on: boolean) {
+  pictures = on
+  for (const fn of listeners) fn()
+}
+
+export function picturesOn(): boolean {
+  return pictures
 }

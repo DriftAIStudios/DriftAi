@@ -16,7 +16,7 @@ export const DENSITIES = ['airy', 'compact'] as const
 export const CORNERS = ['soft', 'square'] as const
 export const SECTION_KINDS = ['hero', 'text', 'services', 'steps', 'pricing', 'faq', 'gallery', 'cta', 'contact'] as const
 /** Extra text limits for the richer design fields. */
-export const EXTRA_LIMITS = { eyebrow: 60, highlight: 40, maxHighlights: 6, tag: 30, price: 16, unit: 24 } as const
+export const EXTRA_LIMITS = { eyebrow: 60, highlight: 40, maxHighlights: 6, tag: 30, price: 16, unit: 24, photo: 160 } as const
 /** A price as the business wrote it: a currency amount, or Free. */
 export const PRICE_TEXT = /^(?:[$€£]\s?\d{1,6}(?:[.,]\d{1,2})?|Free)$/
 export const ARTWORK = ['none', 'abstract', 'geometry'] as const
@@ -26,7 +26,7 @@ export type SectionKind = (typeof SECTION_KINDS)[number]
 export type Artwork = (typeof ARTWORK)[number]
 
 export interface Theme { palette: Palette; display: (typeof DISPLAYS)[number]; density: (typeof DENSITIES)[number]; corners: (typeof CORNERS)[number] }
-export interface Item { title: string; body: string; art?: Illustration; tag?: string; price?: string; unit?: string }
+export interface Item { title: string; body: string; art?: Illustration; tag?: string; price?: string; unit?: string; photo?: string }
 export interface Link { label: string; targetId: string }
 
 export interface Section {
@@ -40,6 +40,8 @@ export interface Section {
   artwork?: Artwork
   eyebrow?: string
   art?: Illustration
+  /** What an AI picture for this section should show (also its alt text). */
+  photo?: string
 }
 
 export interface SiteDocument {
@@ -68,15 +70,15 @@ export type BuilderTurn =
 
 /** Per-kind rules. `items`: [min,max] or null (not allowed). `art`: may show an illustration.
  *  `itemFields`: extra item fields allowed; `price` in `required` makes every item need a price. */
-type ItemField = 'art' | 'tag' | 'price' | 'unit'
+type ItemField = 'art' | 'tag' | 'price' | 'unit' | 'photo'
 export const KIND_RULES: Record<SectionKind, { layouts: string[]; body: 'required' | 'optional' | 'none'; items: [number, number] | null; link: 'required' | 'optional' | 'none'; artwork: Artwork[] | null; art: boolean; itemFields: ItemField[]; itemRequired: ItemField[] }> = {
   hero: { layouts: ['split', 'centered'], body: 'optional', items: null, link: 'optional', artwork: ['none', 'abstract', 'geometry'], art: true, itemFields: [], itemRequired: [] },
   text: { layouts: ['editorial', 'centered', 'split'], body: 'required', items: null, link: 'optional', artwork: null, art: true, itemFields: [], itemRequired: [] },
-  services: { layouts: ['cards', 'rows'], body: 'optional', items: [1, LIMITS.maxItems], link: 'optional', artwork: null, art: false, itemFields: ['art', 'tag', 'price', 'unit'], itemRequired: [] },
+  services: { layouts: ['cards', 'rows'], body: 'optional', items: [1, LIMITS.maxItems], link: 'optional', artwork: null, art: false, itemFields: ['art', 'tag', 'price', 'unit', 'photo'], itemRequired: [] },
   steps: { layouts: ['numbered'], body: 'optional', items: [2, LIMITS.maxItems], link: 'optional', artwork: null, art: true, itemFields: [], itemRequired: [] },
-  pricing: { layouts: ['cards', 'calculator'], body: 'optional', items: [1, LIMITS.maxItems], link: 'optional', artwork: null, art: false, itemFields: ['art', 'tag', 'price', 'unit'], itemRequired: ['price'] },
+  pricing: { layouts: ['cards', 'calculator'], body: 'optional', items: [1, LIMITS.maxItems], link: 'optional', artwork: null, art: false, itemFields: ['art', 'tag', 'price', 'unit', 'photo'], itemRequired: ['price'] },
   faq: { layouts: ['rows'], body: 'optional', items: [1, LIMITS.maxFaqItems], link: 'none', artwork: null, art: false, itemFields: [], itemRequired: [] },
-  gallery: { layouts: ['cards', 'editorial'], body: 'optional', items: [0, LIMITS.maxItems], link: 'none', artwork: ['abstract', 'geometry'], art: false, itemFields: ['art'], itemRequired: [] },
+  gallery: { layouts: ['cards', 'editorial'], body: 'optional', items: [0, LIMITS.maxItems], link: 'none', artwork: ['abstract', 'geometry'], art: false, itemFields: ['art', 'photo'], itemRequired: [] },
   cta: { layouts: ['centered', 'split'], body: 'optional', items: null, link: 'required', artwork: null, art: true, itemFields: [], itemRequired: [] },
   contact: { layouts: ['centered', 'editorial'], body: 'required', items: null, link: 'none', artwork: null, art: false, itemFields: [], itemRequired: [] },
 }
@@ -118,7 +120,7 @@ export function parseSection(v: unknown, path: string, issues: Issue[]): Section
     issues.push(`${path}: must be an object`)
     return undefined
   }
-  onlyKeys(v, ['id', 'kind', 'heading', 'body', 'layout', 'items', 'link', 'artwork', 'eyebrow', 'art'], path, issues)
+  onlyKeys(v, ['id', 'kind', 'heading', 'body', 'layout', 'items', 'link', 'artwork', 'eyebrow', 'art', 'photo'], path, issues)
   const id = parseId(v, 'id', path, issues)
   const kind = oneOf(v, 'kind', SECTION_KINDS, path, issues)
   const heading = str(v, 'heading', path, LIMITS.maxHeading, issues)
@@ -160,7 +162,7 @@ export function parseSection(v: unknown, path: string, issues: Issue[]): Section
           const a = oneOf(it, 'art', ILLUSTRATIONS, p, issues)
           if (a) item.art = a
         }
-        for (const [key, max] of [['tag', EXTRA_LIMITS.tag], ['unit', EXTRA_LIMITS.unit]] as const) {
+        for (const [key, max] of [['tag', EXTRA_LIMITS.tag], ['unit', EXTRA_LIMITS.unit], ['photo', EXTRA_LIMITS.photo]] as const) {
           if (!rule.itemFields.includes(key) || (it[key] === undefined && !rule.itemRequired.includes(key))) continue
           const t = str(it, key, p, max, issues)
           checkText(t, `${p}.${key}`, issues)
@@ -193,6 +195,14 @@ export function parseSection(v: unknown, path: string, issues: Issue[]): Section
     const e = str(v, 'eyebrow', path, EXTRA_LIMITS.eyebrow, issues)
     checkText(e, `${path}.eyebrow`, issues)
     if (e) section.eyebrow = e
+  }
+  if (v.photo !== undefined) {
+    if (!rule.art) issues.push(`${path}.photo: not allowed for ${kind}`)
+    else {
+      const ph = str(v, 'photo', path, EXTRA_LIMITS.photo, issues)
+      checkText(ph, `${path}.photo`, issues)
+      if (ph) section.photo = ph
+    }
   }
   if (!rule.art) {
     if (v.art !== undefined) issues.push(`${path}.art: not allowed for ${kind}`)
@@ -286,11 +296,12 @@ export function allText(doc: SiteDocument): string[] {
   for (const x of doc.page.sections) {
     out.push(x.heading)
     if (x.eyebrow) out.push(x.eyebrow)
+    if (x.photo) out.push(x.photo)
     if (x.body) out.push(x.body)
     if (x.link) out.push(x.link.label)
     for (const it of x.items ?? []) {
       out.push(it.title, it.body)
-      for (const extra of [it.tag, it.price, it.unit]) if (extra) out.push(extra)
+      for (const extra of [it.tag, it.price, it.unit, it.photo]) if (extra) out.push(extra)
     }
   }
   return out
@@ -402,6 +413,7 @@ export function normalizeTurnShape(v: unknown): string[] {
     if (rule.link === 'none' && 'link' in sec) delete sec.link
     if (rule.artwork === null && 'artwork' in sec) delete sec.artwork
     if ('art' in sec && (!rule.art || !(ILLUSTRATIONS as readonly unknown[]).includes(sec.art))) delete sec.art
+    if ('photo' in sec && (!rule.art || typeof sec.photo !== 'string' || !sec.photo.trim() || sec.photo.length > EXTRA_LIMITS.photo)) delete sec.photo
     if ('eyebrow' in sec && (typeof sec.eyebrow !== 'string' || !sec.eyebrow.trim() || sec.eyebrow.length > EXTRA_LIMITS.eyebrow)) delete sec.eyebrow
     if (typeof sec.layout !== 'string' || !rule.layouts.includes(sec.layout)) sec.layout = rule.layouts[0]
     if (rule.items && Array.isArray(sec.items)) {
@@ -410,7 +422,7 @@ export function normalizeTurnShape(v: unknown): string[] {
         for (const k of Object.keys(it)) if (!allowed.has(k)) delete it[k]
         if ('art' in it && !(ILLUSTRATIONS as readonly unknown[]).includes(it.art)) delete it.art
         if ('price' in it && (typeof it.price !== 'string' || !PRICE_TEXT.test(it.price.trim()))) delete it.price
-        for (const k of ['tag', 'unit'] as const) if (k in it && (typeof it[k] !== 'string' || !(it[k] as string).trim() || (it[k] as string).length > EXTRA_LIMITS[k])) delete it[k]
+        for (const k of ['tag', 'unit', 'photo'] as const) if (k in it && (typeof it[k] !== 'string' || !(it[k] as string).trim() || (it[k] as string).length > EXTRA_LIMITS[k])) delete it[k]
         return rule.itemRequired.every(k => typeof it[k] === 'string')
       })
     }
@@ -531,8 +543,9 @@ DOC = {"schemaVersion":1,"name":text,"purpose":text,
  "theme":{"palette":"paper|midnight|ocean|warm|forest|rose|ink|ember","display":"sans|serif","density":"airy|compact","corners":"soft|square"},
  "highlights":[3-6 short phrases, max 40 chars, shown in a moving band],
  "page":{"id":"home","title":text,"description":text,"sections":[SECTION, 1-10 items, first is hero]}}
-SECTION = {"id":"short-id","kind":K,"heading":text,"layout":L, optional "eyebrow":short label above the heading, "body":text, "art":ART, "items":[ITEM], "link":{"label":text,"targetId":"other-section-id"}}
-ITEM = {"title":text,"body":text, optional "art":ART, "tag":short label, "price":"$65" or "Free", "unit":"a night"}
+SECTION = {"id":"short-id","kind":K,"heading":text,"layout":L, optional "eyebrow":short label above the heading, "body":text, "art":ART, "photo":PHOTO, "items":[ITEM], "link":{"label":text,"targetId":"other-section-id"}}
+ITEM = {"title":text,"body":text, optional "art":ART, "photo":PHOTO, "tag":short label, "price":"$65" or "Free", "unit":"a night"}
+PHOTO = what a picture of this should show, max 160 chars, concrete and visual, no people's names, no text in the picture (e.g. "a scruffy dog asleep on a cream sofa while a tabby cat watches")
 ART = one built-in illustration: ${ILLUSTRATIONS.join('|')}
 Kinds and layouts: hero: split|centered (art, link to the most useful section) · text: editorial|centered|split (body required; split shows art beside it) · services: cards|rows (1-6 items; items may have art, tag, price, unit) · steps: numbered (2-6 items, title + body each) · pricing: cards|calculator (1-6 items, every item needs a price the person gave; calculator lets visitors add up a total) · faq: rows (1-6 items, title=question, body=answer, no link) · gallery: cards|editorial (items may have art, no link) · cta: centered|split (link required, may have art) · contact: centered|editorial (body required, no items, no link)
 OP = {"op":"replaceText","targetId":id,"field":"heading|body","value":text} | {"op":"setTheme","theme":THEME} | {"op":"insertSection","afterId":id|null,"section":SECTION} | {"op":"moveSection","targetId":id,"afterId":id|null} | {"op":"removeSection","targetId":id}

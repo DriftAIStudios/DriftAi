@@ -94,7 +94,8 @@ export const LIMITS = {
   maxLinkLabel: 40,
   maxAggregateText: 24_000,
   maxRawOutputBytes: 64 * 1024,
-  maxRenderedHtmlBytes: 512 * 1024,
+  // Room for up to 5 inline AI pictures (each re-encoded to ≤ ~400 KB as a data: URL).
+  maxRenderedHtmlBytes: 2_600_000,
   maxJsonDepth: 8,
   maxIdLength: 32,
   maxRevisions: 16,

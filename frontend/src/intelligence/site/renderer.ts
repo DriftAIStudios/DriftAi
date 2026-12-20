@@ -91,6 +91,36 @@ function paragraphs(text: string | undefined, cls = ''): string {
 const eyebrow = (s: Section) => (s.eyebrow ? `<p class="eyebrow">${escapeHtml(s.eyebrow)}</p>` : '')
 const illo = (id: Illustration, seed: string, label = '') => illustrationSvg(id, hashNum(seed), label ? escapeHtml(label) : '')
 
+/** AI pictures for this render, keyed by slot ("<sectionId>" or "<sectionId>/<itemIndex>"). */
+export type SiteImages = ReadonlyMap<string, string>
+const PHOTO_URL = /^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/
+export const MAX_PHOTO_URL = 400_000
+let IMAGES: SiteImages = new Map()
+function photoTag(key: string, alt: string): string | null {
+  const src = IMAGES.get(key)
+  if (!src || src.length > MAX_PHOTO_URL || !PHOTO_URL.test(src)) return null
+  return `<img class="photo" src="${src}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async">`
+}
+/** A picture if one was made for this slot, else the built-in illustration. */
+function visual(key: string, alt: string, art: Illustration | null, seed: string): string {
+  return photoTag(key, alt) ?? (art ? illo(art, seed) : '')
+}
+
+/** The places a picture would go, most important first, with what it should show. */
+export function imageSlots(doc: SiteDocument, max = 5): Array<{ key: string; prompt: string; alt: string }> {
+  const out: Array<{ key: string; prompt: string; alt: string }> = []
+  const ctx = `${doc.name}, ${doc.purpose}`
+  for (const s of doc.page.sections) {
+    if (s.kind === 'hero' || (s.kind === 'text' && s.layout === 'split') || (s.kind === 'steps' && (s.art || s.photo))) {
+      out.push({ key: s.id, prompt: s.photo ?? `${s.heading}. For ${ctx}`, alt: s.photo ?? s.heading })
+    }
+    if ((s.kind === 'services' && s.layout === 'cards') || (s.kind === 'pricing' && s.layout === 'cards') || s.kind === 'gallery') {
+      ;(s.items ?? []).forEach((it, n) => out.push({ key: `${s.id}/${n}`, prompt: it.photo ?? `${it.title}: ${it.body}. For ${ctx}`, alt: it.photo ?? it.title }))
+    }
+  }
+  return out.slice(0, max)
+}
+
 function blobArt(kind: 'abstract' | 'geometry', seed: string): string {
   const n = hashNum(seed)
   return `<div class="blob blob-${kind} v${n % 3}" aria-hidden="true"><span></span><span></span><span></span></div>`
@@ -114,12 +144,15 @@ function priceHtml(it: Item): string {
 }
 
 function cardsHtml(items: Item[], seed: string, withArt: boolean): string {
+  // All cards get a picture or none do, so the row stays even.
+  if (!withArt && items.every((_, n) => IMAGES.has(`${seed}/${n}`))) withArt = true
   return `<ul class="cards" role="list">${items
     .map((it, n) => {
       const art = withArt ? (it.art ?? guessArt(`${it.title} ${it.body}`)) : null
-      const pic = art ? `<div class="pic">${illo(art, `${seed}-${n}`)}${it.tag ? `<span class="tag">${escapeHtml(it.tag)}</span>` : ''}</div>` : ''
-      const tagInline = !art && it.tag ? `<span class="tag inline">${escapeHtml(it.tag)}</span>` : ''
-      return `<li class="card${art ? ' has-pic' : ''}">${pic}<div class="card-b">${tagInline}<h3>${escapeHtml(it.title)}</h3>${paragraphs(it.body)}${priceHtml(it)}</div></li>`
+      const photo = photoTag(`${seed}/${n}`, it.photo ?? it.title)
+      const pic = photo || art ? `<div class="pic${photo ? ' is-photo' : ''}">${photo ?? illo(art!, `${seed}-${n}`)}${it.tag ? `<span class="tag">${escapeHtml(it.tag)}</span>` : ''}</div>` : ''
+      const tagInline = !pic && it.tag ? `<span class="tag inline">${escapeHtml(it.tag)}</span>` : ''
+      return `<li class="card${pic ? ' has-pic' : ''}">${pic}<div class="card-b">${tagInline}<h3>${escapeHtml(it.title)}</h3>${paragraphs(it.body)}${priceHtml(it)}</div></li>`
     })
     .join('')}</ul>`
 }
@@ -152,23 +185,26 @@ function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: 
   switch (s.kind) {
     case 'hero': {
       const art = s.art ?? fallbackArt
-      const visual = art ? `<div class="hero-art">${illo(art, s.id)}</div>` : s.artwork && s.artwork !== 'none' ? `<div class="hero-art">${blobArt(s.artwork, s.id)}</div>` : ''
+      const pv = visual(s.id, s.photo ?? s.heading, art, s.id)
+      const visualHtml = pv ? `<div class="hero-art${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</div>` : s.artwork && s.artwork !== 'none' ? `<div class="hero-art">${blobArt(s.artwork, s.id)}</div>` : ''
+      const visual_ = visualHtml
       const next = doc.page.sections[1]
       const second = next && (!s.link || s.link.targetId !== next.id) ? `<a class="textlink" href="#${safeId(next.id)}">${escapeHtml(shortLabel(next.eyebrow && next.eyebrow.length <= 24 ? next.eyebrow : next.heading))} →</a>` : ''
-      return `<section id="${id}" class="sec hero ${layout}${visual ? ' has-art' : ''}" aria-labelledby="${id}-title"><div class="w"><div class="hero-copy">${s.eyebrow ? `<p class="eyebrow pill">${escapeHtml(s.eyebrow)}</p>` : ''}${heading}${paragraphs(s.body, 'lead')}<div class="actions">${linkHtml(s, 'btn')}${second}</div></div>${visual}</div></section>`
+      return `<section id="${id}" class="sec hero ${layout}${visual_ ? ' has-art' : ''}" aria-labelledby="${id}-title"><div class="w"><div class="hero-copy">${s.eyebrow ? `<p class="eyebrow pill">${escapeHtml(s.eyebrow)}</p>` : ''}${heading}${paragraphs(s.body, 'lead')}<div class="actions">${linkHtml(s, 'btn')}${second}</div></div>${visual_}</div></section>`
     }
     case 'text': {
       const art = s.layout === 'split' ? (s.art ?? guessArt(`${s.heading} ${s.body ?? ''}`) ?? fallbackArt) : null
-      return `${open('text')}<div class="${art ? 'showcase' : 'prose-wrap'}"><div>${eyebrow(s)}${heading}<div class="prose">${body}</div>${linkHtml(s, 'textlink')}</div>${art ? `<figure class="shot">${illo(art, s.id)}</figure>` : ''}</div>${close}`
+      const pv = s.layout === 'split' ? visual(s.id, s.photo ?? s.heading, art, s.id) : ''
+      return `${open('text')}<div class="${pv ? 'showcase' : 'prose-wrap'}"><div>${eyebrow(s)}${heading}<div class="prose">${body}</div>${linkHtml(s, 'textlink')}</div>${pv ? `<figure class="shot${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</figure>` : ''}</div>${close}`
     }
     case 'services': {
       const withArt = items.every(it => it.art ?? guessArt(`${it.title} ${it.body}`))
       return `${open('services')}<div class="sec-head">${eyebrow(s)}${heading}${body}</div>${s.layout === 'rows' ? `<ul class="rows" role="list">${items.map(it => `<li><h3>${escapeHtml(it.title)}</h3><div>${paragraphs(it.body)}${priceHtml(it)}</div></li>`).join('')}</ul>` : cardsHtml(items, s.id, withArt)}${linkHtml(s, 'textlink')}${close}`
     }
     case 'steps': {
-      const art = s.art ?? null
+      const pv = s.art || s.photo ? visual(s.id, s.photo ?? s.heading, s.art ?? null, s.id) : ''
       const list = `<ol class="step-list">${items.map((it, n) => `<li class="step"><b class="num" aria-hidden="true">${n + 1}</b><div><h3>${escapeHtml(it.title)}</h3>${paragraphs(it.body)}</div></li>`).join('')}</ol>`
-      return `${open('steps')}<div class="${art ? 'showcase flip' : 'steps-wrap'}">${art ? `<figure class="shot">${illo(art, s.id)}</figure>` : ''}<div>${eyebrow(s)}${heading}${body}${list}${linkHtml(s, 'textlink')}</div></div>${close}`
+      return `${open('steps')}<div class="${pv ? 'showcase flip' : 'steps-wrap'}">${pv ? `<figure class="shot${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</figure>` : ''}<div>${eyebrow(s)}${heading}${body}${list}${linkHtml(s, 'textlink')}</div></div>${close}`
     }
     case 'pricing': {
       if (s.layout === 'calculator') return `${open('pricing')}<div class="sec-head">${eyebrow(s)}${heading}${body}</div>${calculatorHtml(s)}${close}`
@@ -184,7 +220,8 @@ function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: 
       const tiles = (items.length ? items : [{ title: '', body: '' }, { title: '', body: '' }, { title: '', body: '' }] as Item[])
         .map((it, n) => {
           const art = it.art ?? (it.title ? guessArt(`${it.title} ${it.body}`) : null)
-          return `<figure class="tile">${art ? `<div class="pic">${illo(art, `${s.id}-${n}`)}</div>` : blobArt(kind, `${s.id}-${n}`)}${it.title ? `<figcaption><strong>${escapeHtml(it.title)}</strong>${it.body ? ` ${escapeHtml(it.body)}` : ''}</figcaption>` : ''}</figure>`
+          const photo = photoTag(`${s.id}/${n}`, it.photo ?? it.title)
+          return `<figure class="tile">${photo ? `<div class="pic is-photo">${photo}</div>` : art ? `<div class="pic">${illo(art, `${s.id}-${n}`)}</div>` : blobArt(kind, `${s.id}-${n}`)}${it.title ? `<figcaption><strong>${escapeHtml(it.title)}</strong>${it.body ? ` ${escapeHtml(it.body)}` : ''}</figcaption>` : ''}</figure>`
         })
         .join('')
       return `${open('gallery')}<div class="sec-head">${eyebrow(s)}${heading}${body}</div><div class="tiles">${tiles}</div>${close}`
@@ -231,6 +268,7 @@ nav.main ul{display:flex;gap:4px 22px;list-style:none;margin:0;padding:0}nav.mai
 .hero .actions{display:flex;flex-wrap:wrap;gap:12px 22px;align-items:center;margin-top:10px}.hero.l-centered .actions{justify-content:center}
 .hero-art{width:100%;max-width:560px;justify-self:center}.hero.l-centered .hero-art{max-width:460px}
 .illo{display:block;width:100%;height:auto}.i-bg{fill:var(--a3);opacity:.55}.i-1{fill:var(--a1)}.i-2{fill:var(--a2)}.i-3{fill:var(--a3)}.i-ink{fill:var(--ink)}.i-paper{fill:var(--surface)}.i-shadow{fill:var(--ink);opacity:.08}.i-line{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round;stroke-linejoin:round}.i-wline{fill:none;stroke:var(--surface);stroke-width:4;stroke-linecap:round;opacity:.85}
+.photo{display:block;width:100%;height:100%;object-fit:cover}.hero-art.is-photo{aspect-ratio:4/3;border-radius:calc(var(--r)*1.3);overflow:hidden;box-shadow:0 30px 60px -30px color-mix(in srgb,var(--ink) 50%,transparent)}.shot.is-photo{padding:0;overflow:hidden;aspect-ratio:4/3}.pic.is-photo{padding:0;aspect-ratio:4/3;overflow:hidden}.tile .pic.is-photo{padding:0}
 .hero-art .illo{filter:drop-shadow(0 18px 30px color-mix(in srgb,var(--ink) 14%,transparent))}
 .sec-head{max-width:720px;margin-bottom:34px}
 .showcase{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,6vw,80px);align-items:center}.showcase.flip>:first-child{order:0}
@@ -267,7 +305,8 @@ function brandMark(doc: SiteDocument, art: Illustration | null): string {
   return `<svg class="mark" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" class="i-1"/><circle cx="26" cy="8" r="5" class="i-2"/><text x="17" y="23" text-anchor="middle" class="mark-t">${initial}</text></svg>`
 }
 
-export function renderSite(doc: SiteDocument): string {
+export function renderSite(doc: SiteDocument, images: SiteImages = new Map()): string {
+  IMAGES = images
   const sections = doc.page.sections
   const hero = sections[0]
   const fallbackArt = hero?.art ?? guessArt(`${doc.name} ${doc.purpose} ${doc.page.title}`)
@@ -307,6 +346,7 @@ ${needsScript ? `<script>${CALC_SCRIPT}</script>` : ''}
 </body>
 </html>
 `
+  IMAGES = new Map()
   const issues = staticArtifactIssues(html)
   if (issues.length) throw new Error(`renderer produced an unsafe artifact: ${issues.join('; ')}`)
   return html
@@ -322,6 +362,8 @@ export function staticArtifactIssues(html: string): string[] {
   let scanned = html.split(cspTag).join('')
   if (scanned.length !== html.length - cspTag.length) issues.push('CSP declaration missing or repeated')
   scanned = scanned.split(`<script>${CALC_SCRIPT}</script>`).join('')
+  // Our own picture tags: an inline data: image (webp/jpeg, base64 only) and escaped alt text.
+  scanned = scanned.replace(/<img class="photo" src="data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}" alt="[^"<>]*" loading="lazy" decoding="async">/g, '')
   const forbidden: Array<[RegExp, string]> = [
     [/<script\b/i, 'script tag'],
     [/<(iframe|object|embed|form|input|textarea|select|math|link|base|img|video|audio|source|foreignobject|use|image|animate|set)\b/i, 'active or remote element'],

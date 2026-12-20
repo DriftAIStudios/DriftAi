@@ -1,0 +1,111 @@
+/**
+ * AI pictures for a site: asks the site's own /api/intelligence/image route (free Workers AI
+ * allocation) for each picture slot, then re-encodes every picture in the browser (smaller WebP or
+ * JPEG, fixed size), so only bytes this code produced go into the page. Pictures are cached by
+ * prompt, so an edit that keeps a section keeps its picture. Any failure keeps the illustration.
+ */
+import { CLOUD_CONSENT_VERSION } from './cloudProvider.ts'
+import { imageSlots, MAX_PHOTO_URL, type SiteImages } from './site/renderer.ts'
+import type { SiteDocument } from './site/document.ts'
+
+const cache = new Map<string, string>()
+let exhausted = false
+
+export interface ImageStatus { ready: boolean }
+
+export async function fetchImageStatus(fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<ImageStatus> {
+  try {
+    const res = await fetchImpl('/api/intelligence/capabilities', { credentials: 'same-origin' })
+    const data = (await res.json()) as { freeImages?: { ready?: unknown } }
+    return { ready: res.ok && data.freeImages?.ready === true }
+  } catch {
+    return { ready: false }
+  }
+}
+
+function seedOf(text: string): number {
+  let h = 2166136261
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619)
+  return Math.abs(h) % 2_000_000_000
+}
+
+/** Decode → draw at a fixed size (4:3 crop) → re-encode. Returns a data: URL or null. */
+async function reencode(jpegBase64: string, width: number): Promise<string | null> {
+  try {
+    const bytes = Uint8Array.from(atob(jpegBase64), c => c.charCodeAt(0))
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+    const height = Math.round((width * 3) / 4)
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return null
+    const srcH = Math.min(bitmap.height, Math.round((bitmap.width * 3) / 4))
+    ctx.drawImage(bitmap, 0, Math.round((bitmap.height - srcH) / 2), bitmap.width, srcH, 0, 0, width, height)
+    bitmap.close()
+    for (const [type, q] of [['image/webp', 0.8], ['image/jpeg', 0.8], ['image/jpeg', 0.6]] as const) {
+      const url = canvas.toDataURL(type, q)
+      if (url.startsWith(`data:${type};base64,`) && url.length <= MAX_PHOTO_URL) return url
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+/** Pictures already made for this site's slots (no network). */
+export function cachedPictures(doc: SiteDocument): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const slot of imageSlots(doc)) {
+    const hit = cache.get(slot.prompt.trim().toLowerCase())
+    if (hit) out.set(slot.key, hit)
+  }
+  return out
+}
+
+export type PictureResult = { images: SiteImages; made: number; note: string | null }
+
+/** Makes (or reuses) pictures for the site's main slots. Never throws. */
+export async function makePictures(doc: SiteDocument, signal: AbortSignal, onProgress?: (done: number, total: number) => void, fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<PictureResult> {
+  const slots = imageSlots(doc)
+  const images = new Map<string, string>()
+  let made = 0
+  let note: string | null = null
+  let done = 0
+  const one = async (slot: (typeof slots)[number]) => {
+    const key = slot.prompt.trim().toLowerCase()
+    const hit = cache.get(key)
+    if (hit) {
+      images.set(slot.key, hit)
+    } else if (!exhausted && !signal.aborted) {
+      try {
+        const res = await fetchImpl('/api/intelligence/image', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'content-type': 'application/json', 'x-drift-request': 'intelligence' },
+          body: JSON.stringify({ requestId: `img_${seedOf(key).toString(36)}_${Date.now().toString(36)}`.slice(0, 64), consentVersion: CLOUD_CONSENT_VERSION, prompt: slot.prompt.slice(0, 300), style: 'photo', seed: seedOf(key) }),
+          signal,
+        })
+        const data = (await res.json().catch(() => ({}))) as { image?: string; message?: string }
+        if (res.status === 429) {
+          exhausted = true
+          note = data.message ?? 'Today’s free pictures are used up, so some sections use illustrations.'
+        } else if (res.ok && typeof data.image === 'string') {
+          const url = await reencode(data.image, slot.key.includes('/') ? 640 : 1024)
+          if (url) {
+            cache.set(key, url)
+            images.set(slot.key, url)
+            made++
+          }
+        }
+      } catch {
+        /* keep the illustration */
+      }
+    }
+    done++
+    onProgress?.(done, slots.length)
+  }
+  // Two at a time: quick enough, gentle on the free allocation.
+  for (let i = 0; i < slots.length; i += 2) await Promise.all(slots.slice(i, i + 2).map(one))
+  return { images, made, note }
+}

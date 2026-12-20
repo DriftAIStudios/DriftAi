@@ -43,3 +43,24 @@ Roughly 8K tokens a minute and 200K tokens a day for the whole account. That's a
 
 ## Turning it off
 Set `DRIFT_FREE_CLOUD_ENABLED` to `false` in Cloudflare (or delete the key at console.groq.com). It's off from the next request.
+
+## Images: real AI pictures (free, Cloudflare Workers AI)
+
+Drift can make real pictures for each site (hero, "about" section, service cards) with **FLUX.1 schnell** on Cloudflare's **free** Workers AI allowance: 10,000 "neurons" a day, about 58 per picture, so roughly 150 pictures a day for the whole site, at most 5 per website. On the **Workers Free** plan, going over just fails, and the site keeps its illustrations. Nothing is ever billed. A free usage ledger also stops at 9,000 a day and about 25 pictures per visitor, so you'd stay inside the free amount even if billing were ever turned on.
+
+1. **Check the plan:** Cloudflare dashboard → Workers & Pages → Plans. It must say **Workers Free**.
+2. **Create the ledger** (free): Storage & Databases → D1 SQL Database → **Create** → name `drift-ai-usage`.
+3. **Add two bindings** to the Pages project: Workers & Pages → your project → Settings → **Bindings** → Add (Production):
+   - **Workers AI**: variable name `AI`
+   - **D1 database**: variable name `DRIFT_USAGE_DB`, database `drift-ai-usage`
+4. **Add variables** (Settings → Variables and Secrets, Production, type Text):
+
+| Name | Value |
+|---|---|
+| `DRIFT_FREE_IMAGES_ENABLED` | `true` |
+| `DRIFT_CLOUD_FREE_PLAN_VERIFIED` | `true` (only after step 1) |
+| `DRIFT_CLOUD_POLICY_EXPIRES_AT` | a review date, e.g. `2027-03-20T00:00:00Z` (pictures switch themselves off after it) |
+
+5. **Redeploy** with the usual command. Check https://driftai.pages.dev/api/intelligence/capabilities: `"freeImages":{"ready":true}`.
+
+When a visitor turns on Drift Cloud AI, the site appears first with illustrations, then about 10–20 seconds later a new version with real pictures. Undo goes back to the illustrations. To switch pictures off, set `DRIFT_FREE_IMAGES_ENABLED` to `false`.

@@ -30,6 +30,7 @@ const itemsOf = (min: number, max: number, fields: readonly string[], required: 
   if (fields.includes('tag')) properties.tag = text(EXTRA_LIMITS.tag)
   if (fields.includes('price')) properties.price = PRICE
   if (fields.includes('unit')) properties.unit = text(EXTRA_LIMITS.unit)
+  if (fields.includes('photo')) properties.photo = text(EXTRA_LIMITS.photo)
   return { type: 'array', minItems: min, maxItems: max, items: { type: 'object', properties, required: ['title', 'body', ...required], additionalProperties: false } }
 }
 const link = { type: 'object', properties: { label: text(LIMITS.maxLinkLabel), targetId: id }, required: ['label', 'targetId'], additionalProperties: false }
@@ -44,7 +45,10 @@ const sectionFor = (kind: (typeof SECTION_KINDS)[number]) => {
   if (r.body === 'required') required.push('body')
   if (r.items) properties.items = itemsOf(r.items[0], r.items[1], r.itemFields, r.itemRequired)
   properties.eyebrow = text(EXTRA_LIMITS.eyebrow)
-  if (r.art) properties.art = ART
+  if (r.art) {
+    properties.art = ART
+    properties.photo = text(EXTRA_LIMITS.photo)
+  }
   if (r.items && r.items[0] > 0) required.push('items')
   if (r.link !== 'none') properties.link = link
   if (r.link === 'required') required.push('link')
@@ -66,7 +70,8 @@ const anySection = {
     heading: text(LIMITS.maxHeading),
     layout: { enum: [...new Set(SECTION_KINDS.flatMap(k => KIND_RULES[k].layouts))] },
     body: text(LIMITS.maxBody),
-    items: itemsOf(0, LIMITS.maxItems, ['art', 'tag', 'price', 'unit'], []),
+    items: itemsOf(0, LIMITS.maxItems, ['art', 'tag', 'price', 'unit', 'photo'], []),
+    photo: text(EXTRA_LIMITS.photo),
     link,
     eyebrow: text(EXTRA_LIMITS.eyebrow),
     art: ART,

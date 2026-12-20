@@ -7,7 +7,10 @@
  * once on the on-device model when that's loaded; otherwise the user is told plainly.
  */
 import { ConstraintLedger } from './context.ts'
-import { cloudAliasOn, cloudTurnProvider, localProvider, onCloudChange } from './shared.ts'
+import { cloudAliasOn, cloudTurnProvider, localProvider, onCloudChange, picturesOn } from './shared.ts'
+import { makePictures, cachedPictures } from './images.ts'
+import { renderSite } from './site/renderer.ts'
+import type { SiteDocument } from './site/document.ts'
 import { runBuilderTurn } from './site/builder.ts'
 import { MemoryStore, randomId } from './storage.ts'
 
@@ -23,6 +26,7 @@ let ledger = new ConstraintLedger()
 let history: Array<{ role: 'user' | 'assistant'; text: string }> = []
 
 let cloudExhausted = false
+let lastDoc: SiteDocument | null = null
 
 export function aiReady(): boolean {
   return (cloudAliasOn() !== null && !cloudExhausted) || localProvider().readyModelId !== null
@@ -70,7 +74,11 @@ export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean):
       const extra = out.assumptions.length ? ` Please check: ${out.assumptions.join(' · ')}` : ''
       const reply = `${out.reply}${extra}`
       remember(reply)
-      return { kind: 'site', html: out.revision.html, name: out.revision.document.name, reply, engine: out.origin === 'free_cloud_ai' ? 'Drift Cloud AI' : 'On-device AI' }
+      lastDoc = out.revision.document
+      // Keep pictures already made for sections that didn't change.
+      const kept = picturesOn() ? cachedPictures(lastDoc) : new Map<string, string>()
+      const html = kept.size ? renderSite(lastDoc, kept) : out.revision.html
+      return { kind: 'site', html, name: out.revision.document.name, reply, engine: out.origin === 'free_cloud_ai' ? 'Drift Cloud AI' : 'On-device AI' }
     }
     case 'answer':
       remember(out.reply)
@@ -84,4 +92,16 @@ export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean):
     case 'failed':
       return { kind: 'failed', reply: out.code === 'canceled' ? 'Stopped. No changes applied.' : `${out.message} Nothing was changed.` }
   }
+}
+
+/** After a site is shown: make AI pictures for it (if turned on). Returns a new version with the
+ *  pictures, or null when there's nothing new to show. */
+export async function aiPictures(signal: AbortSignal, onProgress?: (done: number, total: number) => void): Promise<{ html: string; name: string; reply: string } | null> {
+  if (!picturesOn() || !lastDoc) return null
+  const doc = lastDoc
+  const before = cachedPictures(doc).size
+  const r = await makePictures(doc, signal, onProgress)
+  if (signal.aborted || r.images.size === 0 || r.images.size === before) return r.note ? { html: '', name: doc.name, reply: r.note } : null
+  const reply = `Added ${r.images.size} AI picture${r.images.size === 1 ? '' : 's'}, made from the site’s own words.${r.note ? ` ${r.note}` : ''} Undo goes back to the illustrations.`
+  return { html: renderSite(doc, r.images), name: doc.name, reply }
 }
