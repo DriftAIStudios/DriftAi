@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { LocalProvider, stripThinking, type ChunkLike, type EngineLike, type WorkerLike } from '../../src/intelligence/localProvider.ts'
+import { grammarSchema, LocalProvider, stripThinking, type ChunkLike, type EngineLike, type WorkerLike } from '../../src/intelligence/localProvider.ts'
 import { buildAppConfig, getModel, MODEL_REGISTRY, nextSmaller, recommendedTier, selectDefault } from '../../src/intelligence/modelRegistry.ts'
 import { parseBuilderTurn } from '../../src/intelligence/site/document.ts'
 import { builderTurnSchema } from '../../src/intelligence/site/schema.ts'
@@ -92,8 +92,20 @@ describe('Qwen3.5 generation settings', () => {
     let done = ''
     for await (const ev of p.generate({ runId: 'r', task: 'site', modelId: 'qwen35-9b-f16', messages: [{ role: 'user', content: 'hi' }], maxOutputTokens: 1536, deadlineMs: 5000, jsonMode: true, jsonSchema: schema }, new AbortController().signal)) if (ev.kind === 'complete') done = ev.text
     assert.deepEqual(e.requests[0].extra_body, { enable_thinking: false })
-    assert.deepEqual(e.requests[0].response_format, { type: 'json_object', schema })
+    assert.deepEqual(e.requests[0].response_format, { type: 'json_object', schema: grammarSchema(schema) })
     assert.match(done, /clarify/)
+  })
+  test('the local grammar drops only the string length caps (real GPU: with them the light model stalled for 120 s)', () => {
+    const full = builderTurnSchema(false)
+    const g = grammarSchema(full)
+    assert.ok(full.includes('"maxLength"'))
+    assert.ok(!g.includes('"maxLength"'))
+    const strip = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (k, x) => (k === 'maxLength' ? undefined : x)))
+    assert.deepEqual(JSON.parse(g), strip(JSON.parse(full)))
+    // Everything else that shapes the output stays: kinds, enums, patterns, required fields, item counts.
+    for (const kept of ['"enum"', '"pattern"', '"required"', '"minItems"', '"maxItems"', '"minLength"', '"const"']) assert.ok(g.includes(kept), kept)
+    // A too-long field is still refused afterwards by Drift's own checks.
+    assert.equal(parseBuilderTurn({ kind: 'clarify', question: 'x'.repeat(5000) }).ok, false)
   })
   test('if the grammar engine rejects the schema, the same local model retries once in plain JSON mode', async () => {
     const e = engine('{"kind":"clarify","question":"Which city?"}', true)

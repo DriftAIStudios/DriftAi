@@ -265,7 +265,7 @@ export class LocalProvider implements IntelligenceProvider {
         // json_object request as a JSON Schema and fails without one ("Cannot pass non-string to
         // std::string", seen on a real GPU). Without a grammar the prompt still asks for JSON only,
         // and the reply goes through the same intake and validation.
-        ...(schema && request.jsonMode && request.jsonSchema ? { response_format: { type: 'json_object', schema: request.jsonSchema } } : {}),
+        ...(schema && request.jsonMode && request.jsonSchema ? { response_format: { type: 'json_object', schema: grammarSchema(request.jsonSchema) } } : {}),
         // Qwen3-family models "think" first by default; that burns the 4k context and time.
         ...(model.thinking ? { extra_body: { enable_thinking: false } } : {}),
       })
@@ -464,6 +464,22 @@ export function createLeaseManager(): { acquire(name: string): Promise<Lease | n
       }
     },
   }
+}
+
+/** The schema xgrammar compiles. String length caps are left out: each maxLength becomes a
+ *  counted repetition rule, and with the designed-site schema (eyebrows, tags, units, photo
+ *  descriptions) the grammar became so heavy that the light model produced no token in 120 s on a
+ *  real GPU (2026-12-20). Without them it compiles about 40x faster. Lengths are still enforced:
+ *  the reply goes through the same document checks, which reject anything too long. */
+const grammarCache = new Map<string, string>()
+export function grammarSchema(schema: string): string {
+  let out = grammarCache.get(schema)
+  if (out === undefined) {
+    out = JSON.stringify(JSON.parse(schema), (k, v) => (k === 'maxLength' ? undefined : v))
+    if (grammarCache.size > 8) grammarCache.clear()
+    grammarCache.set(schema, out)
+  }
+  return out
 }
 
 /** Real WebLLM wiring. Loaded lazily so the main bundle never contains the runtime. */
