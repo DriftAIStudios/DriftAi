@@ -37,6 +37,8 @@ const context = await chromium.launchPersistentContext(profile, {
   executablePath: process.env.CHROME_PATH || undefined,
   headless: process.env.DRIFT_HEADLESS === '1',
   viewport: { width: 1100, height: 800 },
+  // Playwright turns Chrome's sandbox off by default; keep it on unless explicitly disabled.
+  chromiumSandbox: !process.env.CHROME_NO_SANDBOX,
   args: ['--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', ...(process.env.CHROME_NO_SANDBOX ? ['--no-sandbox'] : [])],
 })
 const page = context.pages()[0] ?? (await context.newPage())
