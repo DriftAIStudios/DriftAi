@@ -5,11 +5,10 @@
  * every field, section-specific rules, ids, links and data constraints afterwards.
  */
 import { LIMITS } from '../contracts.ts'
-import { ARTWORK, CORNERS, DENSITIES, DISPLAYS, PALETTES, SECTION_KINDS } from './document.ts'
+import { CORNERS, DENSITIES, DISPLAYS, KIND_RULES, PALETTES, SECTION_KINDS } from './document.ts'
 
 const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max })
 const id = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,31}$' }
-const ALL_LAYOUTS = ['split', 'centered', 'editorial', 'cards', 'rows']
 
 const theme = {
   type: 'object',
@@ -23,26 +22,31 @@ const theme = {
   additionalProperties: false,
 }
 
-const section = {
-  type: 'object',
-  properties: {
-    id,
-    kind: { enum: [...SECTION_KINDS] },
-    heading: text(LIMITS.maxHeading),
-    body: text(LIMITS.maxBody),
-    layout: { enum: ALL_LAYOUTS },
-    items: {
-      type: 'array',
-      minItems: 1,
-      maxItems: LIMITS.maxItems,
-      items: { type: 'object', properties: { title: text(LIMITS.maxItemTitle), body: text(LIMITS.maxItemBody) }, required: ['title', 'body'], additionalProperties: false },
-    },
-    link: { type: 'object', properties: { label: text(LIMITS.maxLinkLabel), targetId: id }, required: ['label', 'targetId'], additionalProperties: false },
-    artwork: { enum: [...ARTWORK] },
-  },
-  required: ['id', 'kind', 'heading', 'layout'],
-  additionalProperties: false,
+const itemsOf = (min: number, max: number) => ({
+  type: 'array',
+  minItems: min,
+  maxItems: max,
+  items: { type: 'object', properties: { title: text(LIMITS.maxItemTitle), body: text(LIMITS.maxItemBody) }, required: ['title', 'body'], additionalProperties: false },
+})
+const link = { type: 'object', properties: { label: text(LIMITS.maxLinkLabel), targetId: id }, required: ['label', 'targetId'], additionalProperties: false }
+
+/** One schema per section kind, built from the same KIND_RULES the validator uses, so the
+ *  grammar only lets the model write fields that kind allows (and requires what it needs). */
+const sectionFor = (kind: (typeof SECTION_KINDS)[number]) => {
+  const r = KIND_RULES[kind]
+  const properties: Record<string, unknown> = { id, kind: { const: kind }, heading: text(LIMITS.maxHeading), layout: { enum: r.layouts } }
+  const required = ['id', 'kind', 'heading', 'layout']
+  if (r.body !== 'none') properties.body = text(LIMITS.maxBody)
+  if (r.body === 'required') required.push('body')
+  if (r.items) properties.items = itemsOf(r.items[0], r.items[1])
+  if (r.items && r.items[0] > 0) required.push('items')
+  if (r.link !== 'none') properties.link = link
+  if (r.link === 'required') required.push('link')
+  if (r.artwork) properties.artwork = { enum: r.artwork }
+  if (kind === 'gallery') required.push('artwork')
+  return { type: 'object', properties, required, additionalProperties: false }
 }
+const section = { anyOf: SECTION_KINDS.map(sectionFor) }
 
 const document = {
   type: 'object',

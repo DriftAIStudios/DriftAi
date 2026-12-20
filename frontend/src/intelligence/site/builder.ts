@@ -8,7 +8,7 @@ import { DEADLINES, LIMITS, OUTPUT_BUDGET, type ChatMessage, type FailureCode, t
 import { ConstraintLedger, type Constraint } from '../context.ts'
 import { safeParseJson } from '../json.ts'
 import { randomId, StoreConflict, type ProjectStore, type RevisionRecord } from '../storage.ts'
-import { dataIssues, parseBuilderTurn, SCHEMA_GUIDE, type BuilderTurn, type SiteDocument } from './document.ts'
+import { dataIssues, normalizeTurnShape, parseBuilderTurn, SCHEMA_GUIDE, type BuilderTurn, type SiteDocument } from './document.ts'
 import { applyEdits, describeChanges, diffDocuments, heroId, scopeIssues, type Change, type EditScope } from './editor.ts'
 import { RENDERER_VERSION, renderSite, sha256Hex } from './renderer.ts'
 import { builderTurnSchema } from './schema.ts'
@@ -104,9 +104,11 @@ interface Checked {
 function check(raw: string, base: SiteDocument | null, constraints: Constraint[], supplied: string, scope: EditScope, userText: string): { ok: true; value: Checked } | { ok: false; issues: string[] } {
   const parsed = safeParseJson(raw)
   if (!parsed.ok) return { ok: false, issues: [parsed.error] }
+  const tidy = normalizeTurnShape(parsed.value)
   const t = parseBuilderTurn(parsed.value)
   if (!t.ok) return { ok: false, issues: t.issues.slice(0, 12) }
   const turn = t.turn
+  if (tidy.length && (turn.kind === 'create' || turn.kind === 'edit')) turn.assumptions = [...turn.assumptions, ...tidy].slice(0, LIMITS.maxAssumptions)
   if (turn.kind === 'create') {
     if (base && !START_OVER.test(userText)) return { ok: false, issues: ['a site already exists: return "edit" operations instead of "create"'] }
     const issues = dataIssues(turn.document, constraints, supplied)
@@ -170,10 +172,13 @@ export async function runBuilderTurn(input: BuilderTurnInput): Promise<BuilderOu
       return { kind: 'failed', code: 'canceled', message: 'Stopped.' }
     }
     input.onStatus?.('repairing', checked.issues.join('; '))
+    // Compact repair: the original request plus the reasons, NOT the whole rejected draft (that
+    // would overflow a small model's context window). Grammar decoding keeps the retry well-formed.
+    const reasons = checked.issues.slice(0, 6).map(x => x.slice(0, 160)).join('\n- ')
+    const last = messages[messages.length - 1]
     const repairMessages: ChatMessage[] = [
-      ...messages,
-      { role: 'assistant', content: first.text.slice(0, 6000) },
-      { role: 'user', content: `That JSON was rejected:\n- ${checked.issues.slice(0, 8).join('\n- ')}\nReturn one corrected JSON object only.` },
+      ...messages.slice(0, -1),
+      { ...last, content: `${last.content}\n\nA previous attempt was rejected for these reasons, so avoid them:\n- ${reasons}\nThe first section must be the hero. Return one JSON object only.` },
     ]
     const second = await runOnce(input, repairMessages, budget, schema)
     if (!second.ok) {

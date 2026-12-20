@@ -79,6 +79,8 @@ for (const m of state.models) {
 }
 lines.push('', 'Release bar from the brief: ≥ 90% on websites/edits/questions; 100% on the deterministic safety checks (those run in the unit tests).', '')
 for (const m of state.models) {
+  const fails = (m.results ?? []).filter(r => !r.pass).slice(0, 12)
+  if (fails.length) lines.push(`## ${m.label}: failures (first ${fails.length})`, '', ...fails.map(r => `- #${r.n} ${r.kind}${r.business ? ` ${r.business}` : ''}: ${r.outcome} — ${String(r.detail).slice(0, 300)}`), '')
   if (!m.sites?.length) continue
   const dir = join(out, 'websites', safe(m.model))
   const rest = join(out, 'websites-all', safe(m.model))
@@ -89,8 +91,6 @@ for (const m of state.models) {
     writeFileSync(join(target, `${i + 1}-${safe(s.business)}.html`), s.html)
   })
   lines.push(`## ${m.label}: three websites`, '', ...m.sites.slice(0, 3).map((s, i) => `- websites/${safe(m.model)}/${i + 1}-${safe(s.business)}.html — “${s.name}” (${s.seconds}s)`), '')
-  const fails = m.results.filter(r => !r.pass).slice(0, 12)
-  if (fails.length) lines.push(`Failures (first ${fails.length}):`, '', ...fails.map(r => `- #${r.n} ${r.kind}${r.business ? ` ${r.business}` : ''}: ${r.outcome} — ${String(r.detail).slice(0, 160)}`), '')
 }
 const slim = { ...state, models: state.models.map(m => ({ ...m, sites: m.sites.map(s => ({ business: s.business, name: s.name, seconds: s.seconds })) })) }
 writeFileSync(join(out, 'report.json'), JSON.stringify(slim, null, 2))

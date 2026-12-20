@@ -56,7 +56,7 @@ export type BuilderTurn =
   | { kind: 'unsupported'; reason: string }
 
 /** Per-kind rules. `items`: [min,max] or null (not allowed). */
-const KIND_RULES: Record<SectionKind, { layouts: string[]; body: 'required' | 'optional' | 'none'; items: [number, number] | null; link: 'required' | 'optional' | 'none'; artwork: Artwork[] | null }> = {
+export const KIND_RULES: Record<SectionKind, { layouts: string[]; body: 'required' | 'optional' | 'none'; items: [number, number] | null; link: 'required' | 'optional' | 'none'; artwork: Artwork[] | null }> = {
   hero: { layouts: ['split', 'centered'], body: 'optional', items: null, link: 'optional', artwork: ['none', 'abstract', 'geometry'] },
   text: { layouts: ['editorial', 'centered'], body: 'required', items: null, link: 'optional', artwork: null },
   services: { layouts: ['cards', 'rows'], body: 'optional', items: [1, LIMITS.maxItems], link: 'optional', artwork: null },
@@ -321,6 +321,64 @@ function parseEdit(v: unknown, path: string, issues: Issue[]): Edit | undefined 
 }
 
 export type TurnResult = { ok: true; turn: BuilderTurn } | { ok: false; issues: Issue[] }
+
+/**
+ * Structural tidy-up of a model's raw turn BEFORE strict validation. It never invents content:
+ * it only removes fields a section kind doesn't allow, drops sections missing content they
+ * require (when enough sections remain), fills a missing or broken button target with an existing
+ * section, and moves the hero to the top. Everything left still goes through every strict check.
+ * Returns the notes of what it changed (shown to the user as assumptions).
+ */
+export function normalizeTurnShape(v: unknown): string[] {
+  const notes: string[] = []
+  if (!isObj(v)) return notes
+  const fixSection = (sec: Record<string, unknown>): 'keep' | 'drop' => {
+    const kind = sec.kind as SectionKind
+    const rule = KIND_RULES[kind]
+    if (!rule) return 'keep'
+    if (rule.body === 'none' && 'body' in sec) delete sec.body
+    if (rule.items === null && 'items' in sec) delete sec.items
+    if (rule.link === 'none' && 'link' in sec) delete sec.link
+    if (rule.artwork === null && 'artwork' in sec) delete sec.artwork
+    if (typeof sec.layout !== 'string' || !rule.layouts.includes(sec.layout)) sec.layout = rule.layouts[0]
+    if (rule.items && rule.items[0] > 0 && (!Array.isArray(sec.items) || sec.items.length === 0)) return 'drop'
+    if (rule.body === 'required' && (typeof sec.body !== 'string' || !sec.body.trim())) return 'drop'
+    return 'keep'
+  }
+  const page = isObj(v.document) && isObj(v.document.page) ? v.document.page : null
+  if (v.kind === 'create' && page && Array.isArray(page.sections)) {
+    let secs = page.sections.filter(isObj) as Record<string, unknown>[]
+    const kept = secs.filter(sec => fixSection(sec) === 'keep')
+    if (kept.length >= LIMITS.minSections && kept.length < secs.length) {
+      notes.push(`Left out ${secs.length - kept.length} section(s) that were missing their content.`)
+      secs = kept
+    }
+    const heroAt = secs.findIndex(sec => sec.kind === 'hero')
+    if (heroAt > 0) {
+      secs.unshift(...secs.splice(heroAt, 1))
+      notes.push('Moved the main banner to the top.')
+    }
+    const ids = secs.map(sec => sec.id).filter((x): x is string => typeof x === 'string')
+    const fallbackTarget = ids.find((_, n) => secs[n].kind === 'contact') ?? ids[ids.length - 1]
+    for (const sec of secs) {
+      const rule = KIND_RULES[sec.kind as SectionKind]
+      if (!rule || rule.link === 'none') continue
+      const link = sec.link
+      if (isObj(link)) {
+        if (typeof link.targetId !== 'string' || !ids.includes(link.targetId)) {
+          if (fallbackTarget && fallbackTarget !== sec.id) link.targetId = fallbackTarget
+        }
+      } else if (rule.link === 'required' && fallbackTarget && fallbackTarget !== sec.id) {
+        sec.link = { label: typeof sec.heading === 'string' && sec.heading.length <= LIMITS.maxLinkLabel ? 'Get in touch' : 'Get in touch', targetId: fallbackTarget }
+      }
+    }
+    page.sections = secs
+  }
+  if (v.kind === 'edit' && Array.isArray(v.operations)) {
+    for (const op of v.operations) if (isObj(op) && op.op === 'insertSection' && isObj(op.section)) fixSection(op.section)
+  }
+  return notes
+}
 
 export function parseBuilderTurn(v: unknown): TurnResult {
   const issues: Issue[] = []
