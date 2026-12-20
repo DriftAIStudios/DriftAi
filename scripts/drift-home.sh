@@ -111,7 +111,7 @@ else
   die "The real-model smoke test failed (see the summary above). Not deploying."
 fi
 grep -q '| done |' "$CACHE/smoke-$STAMP/summary.md" || die "The light model did not complete its smoke test. Not deploying."
-SMOKE_SITES="$(ls "$CACHE/smoke-$STAMP/websites/"*/ 2>/dev/null | wc -l | tr -d ' ')"
+SMOKE_SITES="$( { find "$CACHE/smoke-$STAMP/websites" -name "*.html" 2>/dev/null || true; } | wc -l | tr -d ' ')"
 [ "${SMOKE_SITES:-0}" -ge 1 ] || die "The model ran but produced no valid website in the smoke test. Not deploying. See $CACHE/smoke-$STAMP/summary.md"
 ok "Smoke test made $SMOKE_SITES valid website(s)"
 
