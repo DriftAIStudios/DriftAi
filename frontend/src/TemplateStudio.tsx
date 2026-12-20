@@ -16,7 +16,7 @@ const loadBridge = AI_ENABLED ? () => import('./intelligence/templateBridge') : 
 const TemplateAiPanel = AI_ENABLED ? lazy(() => import('./intelligence/ui/TemplateAiPanel')) : null
 
 type Line={key:number,user:boolean,text:string,version?:number}
-type Revision={page?:Page,id:number,anchor:string,ai?:{html:string,name:string}}
+type Revision={page?:Page,id:number,anchor:string,ai?:{html:string,name:string,engine?:string}}
 const nameOf=(r?:Revision)=>r?.ai?.name||r?.page?.copy.name||'website'
 // Only built-in fragments can scroll a preview. No user text goes into a URL.
 function sectionForEdit(before:Page|undefined,after:Page){
@@ -79,7 +79,7 @@ function Composer({busy,send,stop,initial=false,current}:{
         if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!e.repeat)post()}
       }} value={text}/>
     <div className="talk-sendrow">
-      {initial?<span className="talk-free"><DriftLogo size={18} showWordmark={false}/> Start free</span>:current?.ai?<span>On-device AI</span>:current?.page?<label className="talk-fields"><Pencil size={14}/> Edit by message <ChevronDown size={14}/>
+      {initial?<span className="talk-free"><DriftLogo size={18} showWordmark={false}/> Start free</span>:current?.ai?<span>{current.ai.engine??'On-device AI'}</span>:current?.page?<label className="talk-fields"><Pencil size={14}/> Edit by message <ChevronDown size={14}/>
         <select disabled={busy} aria-label="Edit by message" value="" onChange={e=>{
           const field=fields.find(f=>f[1]===e.currentTarget.value)
           if(!field)return
@@ -166,13 +166,14 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
   const pool=useRef(new Set<string>())
   const latest=lines.at(-1)
   const [aiOn,setAiOn]=useState(false)
+  const [aiCloud,setAiCloud]=useState(false)
   const [aiPanel,setAiPanel]=useState(false)
   const [aiBusy,setAiBusy]=useState(false)
   const aiCtrl=useRef<AbortController|null>(null)
   useEffect(()=>{
     if(!aiPanel||!loadBridge)return
     let live=true,off=()=>{}
-    loadBridge().then(b=>{if(!live)return;setAiOn(b.aiReady());off=b.onAiChange(()=>setAiOn(b.aiReady()))}).catch(()=>undefined)
+    loadBridge().then(b=>{if(!live)return;const sync=()=>{setAiOn(b.aiReady());setAiCloud(b.aiEngine()==='cloud')};sync();off=b.onAiChange(sync)}).catch(()=>undefined)
     return ()=>{live=false;off()}
   },[aiPanel])
   useEffect(()=>()=>aiCtrl.current?.abort(),[])
@@ -258,11 +259,11 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
     try{
       const r=await bridge.aiTurn(request,ctrl.signal,fresh)
       if(r.kind==='site'){
-        const pages=[...history.pages.slice(0,history.index+1),{ai:{html:r.html,name:r.name},id:++versions.current,anchor:''}].slice(-16)
+        const pages=[...history.pages.slice(0,history.index+1),{ai:{html:r.html,name:r.name,engine:r.engine},id:++versions.current,anchor:''}].slice(-16)
         render({history:{pages,index:pages.length-1},reply:r.reply})
       }else say(r.reply)
-    }catch{say('The on-device AI stopped unexpectedly. Nothing was changed.')}
-    finally{aiCtrl.current=null;setAiBusy(false)}
+    }catch{say('Drift AI stopped unexpectedly. Nothing was changed.')}
+    finally{aiCtrl.current=null;setAiBusy(false);setAiOn(bridge.aiReady());setAiCloud(bridge.aiEngine()==='cloud')}
   }
   function send(request:string,field?:Field,fresh=false){
     if(job||aiBusy)return
@@ -302,8 +303,8 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
       {cards.map((t,i)=><button key={t.id} aria-haspopup="dialog" aria-label={t.name+' · '+units[i]} title={t.prompt} onClick={()=>send(t.prompt,undefined,true)}>
         <img alt="" src={t.image} width="36" height="30"/>{units[i]}<ArrowUpRight size={14}/></button>)}
     </div>
-    <p className="talk-note" id="site-disclosure">{aiOn?'On-device AI · Your words stay on this device · No publishing':'Local templates · Fictional examples · No AI or publishing'}</p>
-    {TemplateAiPanel&&!aiOn&&<button type="button" className="talk-return drift-ai-open" onClick={()=>{setAiPanel(true);open()}}>Use free on-device AI →</button>}
+    <p className="talk-note" id="site-disclosure">{aiOn?(aiCloud?'Drift Cloud AI (free) · Your messages go to the cloud model · No publishing':'On-device AI · Your words stay on this device · No publishing'):'Local templates · Fictional examples · No AI or publishing'}</p>
+    {TemplateAiPanel&&!aiOn&&<button type="button" className="talk-return drift-ai-open" onClick={()=>{setAiPanel(true);open()}}>Use free Drift AI →</button>}
     {SiteBuilder&&<SiteBoundary><Suspense fallback={null}><SiteBuilder/></Suspense></SiteBoundary>}
     {!!lines.length&&<button className="talk-return" onClick={open}>Continue conversation →</button>}
     <dialog ref={dialog} className="talk" data-view={view} data-preview={hasPreview} aria-label="Drift website conversation" aria-describedby="talk-disclosure"
@@ -346,8 +347,8 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
         {current?.page&&!busy&&!retry&&history.pages.length===1&&<div className="talk-hints"><button onClick={()=>send(current.page!.shade==='dark'?'Make it light':'Make it dark')}>{current.page.shade==='dark'?'Make it light':'Make it dark'}</button><button onClick={()=>send('What are the colors?')}>Show colors</button></div>}
         {TemplateAiPanel&&aiPanel&&!aiOn&&<Suspense fallback={null}><TemplateAiPanel/></Suspense>}
         <Composer current={current} busy={busy} send={send} stop={stopAll}/>
-        <p id="talk-disclosure">{aiOn?'On-device AI · Nothing leaves this device · Export before leaving':'Local templates · No AI or publishing · Export before leaving'}
-          {TemplateAiPanel&&!aiOn&&!aiPanel&&<> · <button type="button" className="drift-ai-link" onClick={()=>setAiPanel(true)}>Use free on-device AI</button></>}</p>
+        <p id="talk-disclosure">{aiOn?(aiCloud?'Drift Cloud AI · Messages go to the cloud model · Export before leaving':'On-device AI · Nothing leaves this device · Export before leaving'):'Local templates · No AI or publishing · Export before leaving'}
+          {TemplateAiPanel&&!aiOn&&!aiPanel&&<> · <button type="button" className="drift-ai-link" onClick={()=>setAiPanel(true)}>Use free Drift AI</button></>}</p>
       </footer>
     </dialog>
   </section>

@@ -47,7 +47,7 @@ export function neuronsForModel(entry, inTokens, outTokens) {
   return Math.max(1, Math.ceil((inTokens * m.inPerM + outTokens * m.outPerM) / 1e6))
 }
 
-const SYSTEM_BY_TASK = {
+export const SYSTEM_BY_TASK = {
   site: `${SITE_SYSTEM_PROMPT}\n\n${SCHEMA_GUIDE}`,
   advisor: 'You are a concise small-business advisor. Use only facts provided. Never invent figures. Respect stated constraints.',
   general: 'Answer briefly and say what you cannot do.',
@@ -95,7 +95,7 @@ function upperBoundTokens(messages) {
   return 16 + messages.reduce((n, m) => n + enc.encode(m.content).length + 8, 0)
 }
 
-function validateBody(body) {
+export function validateBody(body) {
   const issues = []
   if (!body || typeof body !== 'object' || Array.isArray(body)) return ['body must be an object']
   const allowed = ['requestId', 'task', 'modelAlias', 'consentVersion', 'messages', 'hasSite', 'maxOutputTokens']

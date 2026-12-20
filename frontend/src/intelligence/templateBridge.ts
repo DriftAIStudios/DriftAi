@@ -1,15 +1,18 @@
 /**
  * Bridge between the landing-page website chat (TemplateStudio) and Drift Intelligence.
  * Loaded only in builds with VITE_DRIFT_INTELLIGENCE_ENABLED=true. Uses the same validated builder
- * turn as the studio; drafts live in memory for this tab only. Never calls a server.
+ * turn as the studio; drafts live in memory for this tab only.
+ * Two engines: Drift Cloud AI (free plan, best quality, only after the user turns it on) and the
+ * on-device model. If the cloud's free allowance is used up or it fails, the same turn is retried
+ * once on the on-device model when that's loaded; otherwise the user is told plainly.
  */
 import { ConstraintLedger } from './context.ts'
-import { localProvider } from './shared.ts'
+import { cloudAliasOn, cloudTurnProvider, localProvider, onCloudChange } from './shared.ts'
 import { runBuilderTurn } from './site/builder.ts'
 import { MemoryStore, randomId } from './storage.ts'
 
 export type AiTurn =
-  | { kind: 'site'; html: string; name: string; reply: string }
+  | { kind: 'site'; html: string; name: string; reply: string; engine: string }
   | { kind: 'message'; reply: string }
   | { kind: 'failed'; reply: string }
 
@@ -19,25 +22,46 @@ let projectId: string | null = null
 let ledger = new ConstraintLedger()
 let history: Array<{ role: 'user' | 'assistant'; text: string }> = []
 
+let cloudExhausted = false
+
 export function aiReady(): boolean {
-  return localProvider().readyModelId !== null
+  return (cloudAliasOn() !== null && !cloudExhausted) || localProvider().readyModelId !== null
+}
+
+/** Which engine the next message will use, for honest labels in the chat. */
+export function aiEngine(): 'cloud' | 'local' | null {
+  if (cloudAliasOn() !== null && !cloudExhausted) return 'cloud'
+  return localProvider().readyModelId ? 'local' : null
 }
 
 export function onAiChange(fn: () => void): () => void {
-  return localProvider().subscribe(() => fn())
+  const a = localProvider().subscribe(() => fn())
+  const b = onCloudChange(fn)
+  return () => {
+    a()
+    b()
+  }
 }
 
 /** `fresh`: a new site request never inherits the previous draft or its rules. */
 export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean): Promise<AiTurn> {
-  const provider = localProvider()
-  const modelId = provider.readyModelId
-  if (!modelId) return { kind: 'failed', reply: 'Turn on the on-device AI first.' }
+  const local = localProvider()
+  const alias = cloudExhausted ? null : cloudAliasOn()
+  const useCloud = alias !== null
+  if (!useCloud && !local.readyModelId) return { kind: 'failed', reply: cloudExhausted ? 'Today’s free Drift Cloud AI is used up. Turn on the on-device AI to keep going.' : 'Turn on Drift AI first.' }
   if (fresh || !projectId) {
     projectId = (await store.createProject(scope, text.slice(0, 60))).id
     ledger = new ConstraintLedger()
     history = []
   }
-  const out = await runBuilderTurn({ provider, modelId, store, scope, projectId, userText: text, turnId: randomId('t_'), ledger, history, signal })
+  const run = (cloud: boolean) =>
+    runBuilderTurn({ provider: cloud ? cloudTurnProvider() : local, modelId: cloud ? alias! : local.readyModelId!, store, scope, projectId: projectId!, userText: text, turnId: randomId('t_'), ledger, history, signal })
+  let out = await run(useCloud)
+  if (useCloud && out.kind === 'failed' && out.code !== 'canceled' && out.code !== 'rejected') {
+    if (out.code === 'quota') cloudExhausted = true
+    if (local.readyModelId) out = await run(false)
+    else if (out.code === 'quota') return { kind: 'failed', reply: 'Today’s free Drift Cloud AI is used up. Turn on the on-device AI to keep going.' }
+  }
   const remember = (reply: string) => {
     history = [...history, { role: 'user' as const, text }, { role: 'assistant' as const, text: reply }].slice(-8)
   }
@@ -46,7 +70,7 @@ export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean):
       const extra = out.assumptions.length ? ` Please check: ${out.assumptions.join(' · ')}` : ''
       const reply = `${out.reply}${extra}`
       remember(reply)
-      return { kind: 'site', html: out.revision.html, name: out.revision.document.name, reply }
+      return { kind: 'site', html: out.revision.html, name: out.revision.document.name, reply, engine: out.origin === 'free_cloud_ai' ? 'Drift Cloud AI' : 'On-device AI' }
     }
     case 'answer':
       remember(out.reply)

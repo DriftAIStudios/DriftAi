@@ -4,6 +4,14 @@ Read this fully before changing anything. Written 2026-12-19 by the Claude sessi
 
 ## 0. Where things stand right now (start here)
 
+**Update 2026-12-20 afternoon: Drift Cloud AI added (owner asked for "best quality for free").**
+- The landing chat can now use **gpt-oss-120b on Groq's FREE plan** (no payment method on the Groq account means over-limit is HTTP 429, never a bill). Code: `server/intelligence/groqFree.js` (the only file allowed to name Groq; enforced by `check-zero-spend.mjs`). It reuses `freeChat.js`'s body validation, `SYSTEM_BY_TASK` and `builderTurnSchema(hasSite)`, so the **server** sets the prompt and format; the browser can't. Routes in `functions/api/intelligence/*` pick Groq when `DRIFT_CLOUD_PROVIDER=groq`, else Sankeerth's Workers AI route (`FREE_CLOUD_SETUP.md`). Browser: the shared `cloudProvider.ts` (`fetchCloudStatus`, per-turn `approvedForTurn`), `shared.ts` (`cloudStatus`, `setCloudOn`, `cloudTurnProvider`), `templateBridge.ts` (cloud first, falls back to on-device on quota/failure), `ui/TemplateAiPanel.tsx` (switch with disclosure), honest labels in `TemplateStudio.tsx`. The studio's BuilderPane cloud switch works with either engine.
+- It's **off until the owner adds the Cloudflare variables** in `docs/intelligence/CLOUD_SETUP.md` and redeploys. Without them `/api/intelligence/capabilities` reports not ready and the UI shows only the on-device option.
+- Tests: `tests/intelligence/groq.test.ts` (gates, no key leakage, 429 → quota with no retry, per-visitor cap). A browser check with a stand-in reply built a site through the whole UI. **Not yet verified against the real Groq API** (needs the key).
+- Rule changes from the original brief, made at the owner's request: one free-plan provider key (a Cloudflare secret) and in the landing chat a switch with disclosure; each send is still approved for exactly the text it sends.
+- The studio (signed-in "Drift Intelligence" page) is still on-device only.
+
+
 - **Not deployed yet.** driftai.pages.dev still runs Sankeerth's last manual deploy (commit `d5eae73`, "Remove the inner focus outline…"). That one-line CSS change is now on GitHub `main` too (commit `88ea42d`), so deploying `main` keeps it.
 - **First real-GPU run happened** (Sankeerth's MacBook Air, Apple GPU via WebGPU, Chrome; `maxBufferSize` 4 GiB, shader-f16 yes). Light model Qwen2.5 1.5B: loads in ~3 s once cached, **~8 tokens/s**, ~65 s per website attempt. Result: **0/3 websites**. Failures:
   - bike → rejected: `cta` section had `items` and no `link`; hero not first
@@ -23,7 +31,7 @@ Read this fully before changing anything. Written 2026-12-19 by the Claude sessi
 
 **Drift Intelligence** adds free AI to DriftAI (driftai.pages.dev) that runs **in the visitor's own browser** (WebLLM + WebGPU). No server GPU, no paid API, no API keys.
 
-- **Website chat (public landing page):** `TemplateStudio.tsx` shows "Use free on-device AI". After the visitor opts in and the model loads, their messages build an original site with the local model. Until then, the existing template chat (`siteChat.ts`) answers exactly as before.
+- **Website chat (public landing page):** `TemplateStudio.tsx` shows "Use free Drift AI". After the visitor opts in and the model loads, their messages build an original site with the local model. Until then, the existing template chat (`siteChat.ts`) answers exactly as before.
 - **Studio (signed-in workspace → sidebar "Drift Intelligence"):** website builder with versions, undo/restore, manual edits and HTML export, plus **Specialists**: the existing 8 advisors with an exact decimal calculator, a shared constraint ledger (e.g. "without changing prices") and grounded model advice.
 - The original brief is `DRIFT_INTELLIGENCE.md` (repo root). Evidence and history: `docs/intelligence/REPORT.md`.
 
