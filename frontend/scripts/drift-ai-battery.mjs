@@ -80,7 +80,7 @@ for (const m of state.models) {
 lines.push('', 'Release bar from the brief: ≥ 90% on websites/edits/questions; 100% on the deterministic safety checks (those run in the unit tests).', '')
 for (const m of state.models) {
   const fails = (m.results ?? []).filter(r => !r.pass).slice(0, 12)
-  if (fails.length) lines.push(`## ${m.label}: failures (first ${fails.length})`, '', ...fails.map(r => `- #${r.n} ${r.kind}${r.business ? ` ${r.business}` : ''}: ${r.outcome} — ${String(r.detail).slice(0, 300)}`), '')
+  if (fails.length) lines.push(`## ${m.label}: failures (first ${fails.length})`, '', ...fails.map(r => `- #${r.n} ${r.kind}${r.business ? ` ${r.business}` : ''}: ${r.outcome} — ${String(r.detail).slice(0, 1500)}`), '')
   if (!m.sites?.length) continue
   const dir = join(out, 'websites', safe(m.model))
   const rest = join(out, 'websites-all', safe(m.model))

@@ -51,6 +51,12 @@ describe('builder turn flow (fixture transport, labelled "fixture")', () => {
     assert.equal(out.kind, 'failed')
     assert.equal(provider.calls.length, 2, 'exactly one repair attempt')
     assert.equal((await s.store.head(s.scope, s.projectId))!.id, head!.id)
+    // The test report can say why: both attempts' reasons and the start of each reply.
+    assert.ok(out.kind === 'failed' && out.diagnostics)
+    if (out.kind === 'failed' && out.diagnostics) {
+      assert.ok(out.diagnostics.firstIssues.some(i => /price/i.test(i)))
+      assert.deepEqual(out.diagnostics.replies, [bad, bad])
+    }
   })
 
   test('repair succeeds when the second answer is valid', async () => {

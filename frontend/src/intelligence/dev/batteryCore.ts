@@ -10,6 +10,17 @@ import type { ReviewedModel } from '../modelRegistry.ts'
 import { runBuilderTurn } from '../site/builder.ts'
 import { MemoryStore } from '../storage.ts'
 
+
+/** Code, final reasons, first-attempt reasons and the start of each rejected reply, for the report. */
+function failureDetail(out: { code: string; message: string; issues?: string[]; diagnostics?: { firstIssues: string[]; replies: string[] } }): string {
+  const parts = [`[${out.code}] ${out.message}`]
+  if (out.issues?.length) parts.push(`final: ${out.issues.slice(0, 6).join('; ')}`)
+  if (out.diagnostics) {
+    parts.push(`first try: ${out.diagnostics.firstIssues.slice(0, 6).join('; ')}`)
+    out.diagnostics.replies.forEach((t, n) => parts.push(`reply ${n + 1}: ${JSON.stringify(t.slice(0, 400))}`))
+  }
+  return parts.join(' | ')
+}
 export const BUSINESSES = [
   { id: 'bike', text: 'A site for Spoke & Spanner, a mobile bicycle repair service that comes to your home in the city. Friendly and practical. No prices and no phone numbers.' },
   { id: 'pottery', text: 'A site for Clay Corner, an independent pottery studio offering weekend wheel classes and open studio time. Warm, handmade feel.' },
@@ -148,7 +159,7 @@ export async function runModel(provider: BatteryProvider, model: ReviewedModel, 
     const { v: out, seconds, tokens } = await timed(() => runBuilderTurn({ provider: metered, modelId: model.id, store, scope, projectId: p.id, userText: biz.text, turnId: `c${seed}`, ledger, history: [], signal: new AbortController().signal, seed }))
     done.create++
     const head = await store.head(scope, p.id)
-    record({ kind: 'create', business: biz.id, pass: out.kind === 'committed', outcome: out.kind === 'failed' ? `failed:${out.code}` : out.kind, seconds, tokens, detail: out.kind === 'failed' ? `${out.message} ${(out.issues ?? []).slice(0, 3).join('; ')}` : out.kind === 'committed' ? `${out.revision.document.name}; repaired=${out.repaired}` : '', sections: head?.document.page.sections.map(s => `${s.kind}/${s.layout}`) })
+    record({ kind: 'create', business: biz.id, pass: out.kind === 'committed', outcome: out.kind === 'failed' ? `failed:${out.code}` : out.kind, seconds, tokens, detail: out.kind === 'failed' ? failureDetail(out) : out.kind === 'committed' ? `${out.revision.document.name}; repaired=${out.repaired}` : '', sections: head?.document.page.sections.map(s => `${s.kind}/${s.layout}`) })
     if (out.kind === 'committed') {
       if (!report.sites.some(s => s.business === biz.id) && report.sites.length < 12) report.sites.push({ business: biz.id, name: out.revision.document.name, html: out.revision.html, seconds })
       lastProject = { id: p.id, ledger, history: [{ role: 'user', text: biz.text }, { role: 'assistant', text: out.reply }] }
@@ -161,7 +172,7 @@ export async function runModel(provider: BatteryProvider, model: ReviewedModel, 
       const after = (await store.head(scope, lastProject.id))!.document
       const strip = (d: typeof before) => JSON.stringify({ ...d, page: { ...d.page, sections: d.page.sections.map((s, i) => (i === 0 ? { ...s, heading: '' } : s)) } })
       const onlyHeadline = r.v.kind === 'committed' && strip(before) === strip(after) && before.page.sections[0].heading !== after.page.sections[0].heading
-      record({ kind: 'edit', business: biz.id, pass: onlyHeadline, outcome: r.v.kind, seconds: r.seconds, tokens: r.tokens, detail: r.v.kind === 'committed' ? `${before.page.sections[0].heading} → ${after.page.sections[0].heading}` : r.v.kind === 'failed' ? r.v.message : '' })
+      record({ kind: 'edit', business: biz.id, pass: onlyHeadline, outcome: r.v.kind, seconds: r.seconds, tokens: r.tokens, detail: r.v.kind === 'committed' ? `${before.page.sections[0].heading} → ${after.page.sections[0].heading}` : r.v.kind === 'failed' ? failureDetail(r.v) : '' })
     }
     if (lastProject && done.question < quota.question && done.create % 4 === 0) {
       const revs = (await store.listRevisions(scope, lastProject.id)).length

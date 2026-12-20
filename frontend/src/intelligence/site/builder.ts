@@ -21,7 +21,14 @@ export type BuilderOutcome =
   | { kind: 'answer'; reply: string; evidence: string[]; origin: Origin }
   | { kind: 'clarify'; question: string; origin: Origin }
   | { kind: 'unsupported'; reason: string; origin: Origin }
-  | { kind: 'failed'; code: FailureCode | 'conflict' | 'rejected'; message: string; issues?: string[] }
+  | { kind: 'failed'; code: FailureCode | 'conflict' | 'rejected'; message: string; issues?: string[]; diagnostics?: RejectionDiagnostics }
+
+/** Why a draft was rejected, for the local test report only. Model output: never rendered or executed. */
+export interface RejectionDiagnostics {
+  firstIssues: string[]
+  /** The start of each rejected reply, as the model wrote it. */
+  replies: string[]
+}
 
 export interface BuilderTurnInput {
   provider: IntelligenceProvider
@@ -153,6 +160,7 @@ export async function runBuilderTurn(input: BuilderTurnInput): Promise<BuilderOu
       await finish('canceled')
       return { kind: 'failed', code: 'canceled', message: 'Stopped.' }
     }
+    const firstIssues = checked.issues.slice(0, 12)
     input.onStatus?.('repairing', checked.issues.join('; '))
     // Compact repair: the original request plus the reasons, NOT the whole rejected draft (that
     // would overflow a small model's context window). Grammar decoding keeps the retry well-formed.
@@ -172,7 +180,7 @@ export async function runBuilderTurn(input: BuilderTurnInput): Promise<BuilderOu
     checked = check(second.text, base, constraints, supplied, scopeRule, input.userText)
     if (!checked.ok) {
       await finish('failed')
-      return { kind: 'failed', code: 'rejected', message: 'The model’s draft did not pass Drift’s checks, so nothing was changed.', issues: checked.issues }
+      return { kind: 'failed', code: 'rejected', message: 'The model’s draft did not pass Drift’s checks, so nothing was changed.', issues: checked.issues, diagnostics: { firstIssues, replies: [first.text, second.text].map(t => t.slice(0, 600)) } }
     }
   }
 
