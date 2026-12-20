@@ -70,9 +70,6 @@ export function stripThinking(text: string): string {
   return text.replace(/^\s*<think>[\s\S]*?<\/think>\s*/i, '').replace(/^\s*<think>[\s\S]*$/i, '')
 }
 
-/** Fallback grammar when the full schema can't be used: any JSON object (validation still applies). */
-export const ANY_JSON_OBJECT = '{"type":"object"}'
-
 export function mapEngineError(e: unknown, online = true): IntelligenceError {
   if (e instanceof IntelligenceError) return e
   const name = e instanceof Error ? e.name : ''
@@ -96,6 +93,9 @@ export class LocalProvider implements IntelligenceProvider {
   private worker: WorkerLike | null = null
   private engine: EngineLike | null = null
   private readyModel: ReviewedModel | null = null
+  /** Set after the grammar engine fails once: its WebAssembly module aborts and stays unusable
+   *  for this engine, so later JSON requests run without a grammar until the model is reloaded. */
+  private grammarBroken = false
   private generation = 0
   private running = false
   private prepareChain: Promise<void> = Promise.resolve()
@@ -201,6 +201,7 @@ export class LocalProvider implements IntelligenceProvider {
         throw err
       }
       this.engine = winner.engine
+      this.grammarBroken = false
       this.readyModel = model
       this.set({ state: 'ready', modelId: model.id })
     } catch (e) {
@@ -260,21 +261,24 @@ export class LocalProvider implements IntelligenceProvider {
         max_tokens: request.maxOutputTokens,
         temperature: request.temperature ?? 0.4,
         ...(request.seed !== undefined ? { seed: request.seed } : {}),
-        // WebLLM 0.2.89 compiles every json_object request as a JSON Schema, so it always needs a
-        // schema string: without one it fails with "Cannot pass non-string to std::string"
-        // (seen on a real GPU). The fallback uses the smallest schema: any JSON object.
-        ...(request.jsonMode ? { response_format: { type: 'json_object', schema: schema && request.jsonSchema ? request.jsonSchema : ANY_JSON_OBJECT } } : {}),
+        // Grammar-constrained decoding only with a schema string: WebLLM 0.2.89 compiles every
+        // json_object request as a JSON Schema and fails without one ("Cannot pass non-string to
+        // std::string", seen on a real GPU). Without a grammar the prompt still asks for JSON only,
+        // and the reply goes through the same intake and validation.
+        ...(schema && request.jsonMode && request.jsonSchema ? { response_format: { type: 'json_object', schema: request.jsonSchema } } : {}),
         // Qwen3-family models "think" first by default; that burns the 4k context and time.
         ...(model.thinking ? { extra_body: { enable_thinking: false } } : {}),
       })
-      // If the grammar engine rejects the schema, retry once with plain JSON mode (same local model).
-      // The rejection can come when the request is created or, with streaming, on the first chunk
-      // (xgrammar builds its matcher during prefill), so both places fall back, once.
-      let schemaOn = !!(request.jsonMode && request.jsonSchema)
+      // If the grammar engine fails, retry once without a grammar (same local model). The failure can
+      // come when the request is created or, with streaming, on the first chunk (xgrammar builds its
+      // matcher during prefill), so both places fall back, once. After a failure xgrammar's module
+      // has aborted, so even a tiny schema would fail: the retry sends no response_format at all.
+      let schemaOn = !!(request.jsonMode && request.jsonSchema) && !this.grammarBroken
       const grammarFailed = (err: unknown) => schemaOn && /grammar|schema|xgrammar|json_schema|std::string/i.test(String(err instanceof Error ? `${err.name} ${err.message}` : err))
-      const create = () => engine.chat.completions.create(body(true)).catch(err => {
+      const create = () => engine.chat.completions.create(body(schemaOn)).catch(err => {
         if (grammarFailed(err)) {
           schemaOn = false
+          this.grammarBroken = true
           return engine.chat.completions.create(body(false))
         }
         throw err
@@ -296,6 +300,7 @@ export class LocalProvider implements IntelligenceProvider {
         } catch (err) {
           if (!text && grammarFailed(err)) {
             schemaOn = false
+            this.grammarBroken = true
             const plain = await Promise.race([engine.chat.completions.create(body(false)), stopped])
             if (plain === 'cancel' || plain === 'deadline') {
               await this.interruptOrReset(null)

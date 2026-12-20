@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
-import { ANY_JSON_OBJECT, LocalProvider, stripThinking, type ChunkLike, type EngineLike, type WorkerLike } from '../../src/intelligence/localProvider.ts'
+import { LocalProvider, stripThinking, type ChunkLike, type EngineLike, type WorkerLike } from '../../src/intelligence/localProvider.ts'
 import { buildAppConfig, getModel, MODEL_REGISTRY, nextSmaller, recommendedTier, selectDefault } from '../../src/intelligence/modelRegistry.ts'
 import { parseBuilderTurn } from '../../src/intelligence/site/document.ts'
 import { builderTurnSchema } from '../../src/intelligence/site/schema.ts'
@@ -68,7 +68,7 @@ function engine(output: string, rejectSchema = false) {
           const rf = req.response_format as { type?: string; schema?: unknown } | undefined
           // Like WebLLM 0.2.89: json_object always compiles a schema and fails without a string one.
           if (rf?.type === 'json_object' && typeof rf.schema !== 'string') throw new Error('GrammarMatcherInitError: Cannot pass non-string to std::string')
-          if (rejectSchema && rf?.schema !== ANY_JSON_OBJECT) throw new Error('xgrammar: unsupported json_schema keyword')
+          if (rejectSchema && rf) throw new Error('xgrammar: unsupported json_schema keyword')
           return (async function* (): AsyncGenerator<ChunkLike> {
             yield { choices: [{ delta: { content: output } }] }
             yield { choices: [{ delta: {}, finish_reason: 'stop' }] }
@@ -102,7 +102,7 @@ describe('Qwen3.5 generation settings', () => {
     const kinds: string[] = []
     for await (const ev of p.generate({ runId: 'r', task: 'site', modelId: 'qwen35-4b-f16', messages: [{ role: 'user', content: 'hi' }], maxOutputTokens: 768, deadlineMs: 5000, jsonMode: true, jsonSchema: builderTurnSchema(true) }, new AbortController().signal)) kinds.push(ev.kind)
     assert.equal(e.requests.length, 2)
-    assert.deepEqual(e.requests[1].response_format, { type: 'json_object', schema: ANY_JSON_OBJECT })
+    assert.equal(e.requests[1].response_format, undefined)
     assert.equal(kinds.at(-1), 'complete')
   })
   test('older models get no thinking flag', async () => {

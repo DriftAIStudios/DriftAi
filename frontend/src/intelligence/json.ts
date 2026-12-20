@@ -14,11 +14,18 @@ export function hasBadChars(s: string): boolean {
   return BAD_CHARS.test(s)
 }
 
-/** Accept bare JSON, or JSON wrapped in a single ```json fence (small models often add one). */
+/** Accept bare JSON, JSON wrapped in a single ```json fence (small models often add one), or,
+ *  when no grammar constrained the output, one JSON object with a short line of text around it. */
 export function extractJsonText(raw: string): string {
   const t = raw.trim()
   const fence = /^```(?:json)?\s*\n([\s\S]*?)\n?```$/i.exec(t)
-  return fence ? fence[1].trim() : t
+  if (fence) return fence[1].trim()
+  if (t.startsWith('{')) return t
+  const start = t.indexOf('{')
+  const end = t.lastIndexOf('}')
+  // Only a short preamble/epilogue is tolerated; anything longer is treated as not JSON.
+  if (start > 0 && start <= 200 && end > start && t.length - 1 - end <= 200) return t.slice(start, end + 1)
+  return t
 }
 
 export function safeParseJson(raw: string, maxBytes: number = LIMITS.maxRawOutputBytes): ParseResult {

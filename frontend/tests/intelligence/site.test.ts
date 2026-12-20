@@ -156,3 +156,10 @@ describe('trusted renderer and artifact (SEC-01, WEB-06)', () => {
     assert.equal(safeFileName('../../etc/passwd', 1), 'etcpasswd-v1.html')
   })
 })
+
+test('JSON intake accepts one object with a short line of text around it (no-grammar fallback)', async () => {
+  const { safeParseJson } = await import('../../src/intelligence/json.ts')
+  const r = safeParseJson('Here is the JSON:\n{"kind":"clarify","question":"Which city?"}\nDone.')
+  assert.equal(r.ok, true)
+  assert.equal(safeParseJson('x'.repeat(300) + '{"a":1}').ok, false)
+})

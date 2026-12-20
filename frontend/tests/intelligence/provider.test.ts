@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { RunEvent, RunRequest } from '../../src/intelligence/contracts.ts'
-import { ANY_JSON_OBJECT, LocalProvider, mapEngineError, type ChunkLike, type EngineLike, type LocalProviderDeps, type WorkerLike } from '../../src/intelligence/localProvider.ts'
+import { LocalProvider, mapEngineError, type ChunkLike, type EngineLike, type LocalProviderDeps, type WorkerLike } from '../../src/intelligence/localProvider.ts'
 
 const GOOD_PROBE = { secureContext: true, webgpu: true, adapter: true, features: ['shader-f16'], maxBufferSize: 1 << 30, maxStorageBufferBindingSize: 1 << 30 }
 
@@ -202,11 +202,10 @@ describe('grammar fallback (second real-GPU run: GrammarMatcherInitError on the 
         completions: {
           create: async (r: Record<string, unknown>) => {
             requests.push(r)
-            const schema = (r.response_format as { schema?: unknown } | undefined)?.schema
+            const rf = r.response_format as { schema?: unknown } | undefined
             return (async function* (): AsyncGenerator<ChunkLike> {
-              // Like WebLLM 0.2.89: no schema string fails; the full schema fails as on the real GPU.
-              if (typeof schema !== 'string') throw new Error('GrammarMatcherInitError: Cannot pass non-string to std::string')
-              if (schema !== ANY_JSON_OBJECT) {
+              // Like the real GPU: any grammar fails once xgrammar has aborted.
+              if (rf) {
                 const err = new Error('Failed to initialize the grammar matcher for response format `json_object`: Aborted().')
                 err.name = 'GrammarMatcherInitError'
                 throw err
@@ -228,7 +227,11 @@ describe('grammar fallback (second real-GPU run: GrammarMatcherInitError on the 
     assert.equal(done.text, '{"ok":true}')
     assert.equal(requests.length, 2)
     assert.equal((requests[0].response_format as { schema?: string }).schema, '{"type":"object","x":1}')
-    assert.equal((requests[1].response_format as { schema?: string }).schema, ANY_JSON_OBJECT)
+    assert.equal(requests[1].response_format, undefined)
+    // The grammar stays off for the rest of this session: the next JSON request sends none.
+    await collect(p.generate(req({ runId: 'r2', task: 'site', jsonMode: true, jsonSchema: '{"type":"object","x":1}' }), new AbortController().signal))
+    assert.equal(requests.length, 3)
+    assert.equal(requests[2].response_format, undefined)
   })
 
   test('other errors on the first chunk are not retried', async () => {
