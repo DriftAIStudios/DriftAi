@@ -1,0 +1,102 @@
+# Deploy driftai.pages.dev from GitHub (works from a phone: Actions → Deploy Drift → Run workflow).
+# Needs two repository secrets: CLOUDFLARE_API_TOKEN (permission: Account › Cloudflare Pages › Edit)
+# and CLOUDFLARE_ACCOUNT_ID. Runs every test first and copies the live site's public build settings
+# (Google sign-in ID, API address, optional features) so nothing that works today breaks.
+# No paid AI: Drift Intelligence runs in visitors' browsers. Real-GPU model tests can't run here.
+name: Deploy Drift
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type DEPLOY to publish to driftai.pages.dev'
+        required: true
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: deploy-drift
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      LIVE: https://driftai.pages.dev
+      WRANGLER: wrangler@4.176.0
+      WRANGLER_SEND_METRICS: 'false'
+      WRANGLER_HIDE_BANNER: 'true'
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Confirm
+        if: ${{ github.event.inputs.confirm != 'DEPLOY' }}
+        run: echo "Type DEPLOY in the confirm box to publish." && exit 1
+      - name: Check secrets
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "Missing secret CLOUDFLARE_API_TOKEN"; exit 1; }
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || { echo "Missing secret CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Tests
+        run: |
+          npx tsc --noEmit
+          node --test tests/intelligence/*.test.ts
+          node --test qa/*.test.mjs
+          node scripts/check-zero-spend.mjs
+      - name: Copy the live site's public settings
+        id: live
+        run: |
+          node scripts/live-settings.mjs "$LIVE" > live.json
+          cat live.json
+          get() { node -p "JSON.parse(require('fs').readFileSync('live.json','utf8'))['$1']"; }
+          [ "$(get scripts)" -gt 0 ] || { echo "Could not read the live site's scripts. Not deploying."; exit 1; }
+          if [ "$(get usesGoogleSignIn)" = "true" ] && [ -z "$(get googleClientId)" ]; then echo "Live site uses Google sign-in but its client ID wasn't found. Not deploying."; exit 1; fi
+          {
+            echo "gcid=$(get googleClientId)"
+            echo "api=$(get apiUrl)"
+            echo "site_builder=$(get siteBuilder)"
+            echo "dictation=$(get dictation)"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ steps.live.outputs.gcid }}
+          VITE_API_URL: ${{ steps.live.outputs.api }}
+          VITE_SITE_BUILDER_ENABLED: ${{ steps.live.outputs.site_builder }}
+          VITE_ENABLE_NOTE_DICTATION: ${{ steps.live.outputs.dictation }}
+          VITE_OFFLINE_MODE: 'false'
+        run: |
+          npm run build
+          if [ -n "$VITE_GOOGLE_CLIENT_ID" ]; then grep -rq "$VITE_GOOGLE_CLIENT_ID" dist/assets || { echo "Build is missing the Google sign-in ID"; exit 1; }; fi
+          grep -rq 'Use free on-device AI' dist/assets || { echo "Build is missing Drift Intelligence"; exit 1; }
+      - name: Find the Cloudflare project and production branch
+        id: cf
+        run: |
+          npx -y "$WRANGLER" pages project list --json > projects.json
+          PROJECT="$(node -e '
+            const host = new URL(process.env.LIVE).host; const d = JSON.parse(require("fs").readFileSync("projects.json","utf8"))
+            const rows = Array.isArray(d) ? d : (d.result || []); const hit = rows.find(r => JSON.stringify(r).includes(host))
+            if (hit) { const k = Object.keys(hit).find(k => /name/i.test(k) && !/domain/i.test(k)); console.log(hit[k] || hit.name || "") }')"
+          [ -n "$PROJECT" ] || { echo "No Pages project serves $LIVE in this Cloudflare account."; exit 1; }
+          npx -y "$WRANGLER" pages deployment list --project-name "$PROJECT" --environment production --json > deps.json || echo '[]' > deps.json
+          BRANCH="$(node -e '
+            try { const d = JSON.parse(require("fs").readFileSync("deps.json","utf8")); const rows = Array.isArray(d) ? d : (d.result || [])
+              const r = rows[0]; if (r) { const k = Object.keys(r).find(k => /branch/i.test(k)); console.log(String(k ? r[k] : "").replace(/[^A-Za-z0-9._\/-]/g, "")) } } catch {}')"
+          echo "project=$PROJECT" >> "$GITHUB_OUTPUT"
+          echo "branch=${BRANCH:-main}" >> "$GITHUB_OUTPUT"
+          echo "Project: $PROJECT · production branch: ${BRANCH:-main}"
+      - name: Deploy
+        run: npx -y "$WRANGLER" pages deploy dist --project-name "${{ steps.cf.outputs.project }}" --branch "${{ steps.cf.outputs.branch }}" --commit-hash "$GITHUB_SHA" --commit-message "Drift Intelligence (GitHub Actions)" --commit-dirty=true
+      - name: Check the live site
+        run: |
+          for i in $(seq 1 24); do
+            if curl -fsS --max-time 15 "$LIVE/api/intelligence/capabilities" | grep -q '"localInference"'; then echo "Live: new version is serving."; exit 0; fi
+            sleep 5
+          done
+          echo "Deployed, but $LIVE isn't serving the new version yet. Check the Cloudflare dashboard."; exit 1
