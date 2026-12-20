@@ -103,7 +103,8 @@ export const LIMITS = {
 } as const
 
 /** Output-token budgets (handoff section 5 example defaults). */
-export const OUTPUT_BUDGET = { advisor: 384, siteCreate: 1_536, siteEdit: 768, general: 384 } as const
+// Richer designed sites (highlights, art, tags, prices) need ~1.5–2K tokens of JSON.
+export const OUTPUT_BUDGET = { advisor: 384, siteCreate: 2_048, siteEdit: 768, general: 384 } as const
 
 export const DEADLINES = {
   generationMs: 120_000,

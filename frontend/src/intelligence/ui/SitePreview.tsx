@@ -1,6 +1,7 @@
 /**
- * Preview of validated bytes in a fully sandboxed iframe: the sandbox attribute is EMPTY, so there
- * are no scripts, no same-origin access, no forms, popups, top navigation or downloads.
+ * Preview of validated bytes in a sandboxed iframe. The sandbox allows scripts ONLY, so the draft's
+ * one built-in calculator can run (the draft's own CSP allows just that script, by hash). There is
+ * no same-origin access (opaque origin), no forms, popups, top navigation or downloads.
  *
  * Uses a data: URL. Tested in Chrome with an empty sandbox:
  *  - blob: URL → the opaque-origin frame cannot follow its own #section links;
@@ -18,7 +19,7 @@ export default function SitePreview({ html, title, width }: { html: string; titl
       <iframe
         src={src}
         title={`Preview of ${title}`}
-        sandbox=""
+        sandbox="allow-scripts"
         referrerPolicy="no-referrer"
         className={`h-full min-h-[420px] border-0 bg-white ${width === 'mobile' ? 'w-[390px] max-w-full' : 'w-full'}`}
       />

@@ -5,7 +5,7 @@
  * every field, section-specific rules, ids, links and data constraints afterwards.
  */
 import { LIMITS } from '../contracts.ts'
-import { CORNERS, DENSITIES, DISPLAYS, KIND_RULES, PALETTES, SECTION_KINDS } from './document.ts'
+import { CORNERS, DENSITIES, DISPLAYS, EXTRA_LIMITS, ILLUSTRATIONS, KIND_RULES, PALETTES, SECTION_KINDS } from './document.ts'
 
 const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max })
 const id = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,31}$' }
@@ -22,12 +22,16 @@ const theme = {
   additionalProperties: false,
 }
 
-const itemsOf = (min: number, max: number) => ({
-  type: 'array',
-  minItems: min,
-  maxItems: max,
-  items: { type: 'object', properties: { title: text(LIMITS.maxItemTitle), body: text(LIMITS.maxItemBody) }, required: ['title', 'body'], additionalProperties: false },
-})
+const ART = { enum: [...ILLUSTRATIONS] }
+const PRICE = { type: 'string', pattern: '^(?:[$€£] ?[0-9]{1,6}(?:[.,][0-9]{1,2})?|Free)$' }
+const itemsOf = (min: number, max: number, fields: readonly string[], required: readonly string[]) => {
+  const properties: Record<string, unknown> = { title: text(LIMITS.maxItemTitle), body: text(LIMITS.maxItemBody) }
+  if (fields.includes('art')) properties.art = ART
+  if (fields.includes('tag')) properties.tag = text(EXTRA_LIMITS.tag)
+  if (fields.includes('price')) properties.price = PRICE
+  if (fields.includes('unit')) properties.unit = text(EXTRA_LIMITS.unit)
+  return { type: 'array', minItems: min, maxItems: max, items: { type: 'object', properties, required: ['title', 'body', ...required], additionalProperties: false } }
+}
 const link = { type: 'object', properties: { label: text(LIMITS.maxLinkLabel), targetId: id }, required: ['label', 'targetId'], additionalProperties: false }
 
 /** One schema per section kind, built from the same KIND_RULES the validator uses, so the
@@ -38,7 +42,9 @@ const sectionFor = (kind: (typeof SECTION_KINDS)[number]) => {
   const required = ['id', 'kind', 'heading', 'layout']
   if (r.body !== 'none') properties.body = text(LIMITS.maxBody)
   if (r.body === 'required') required.push('body')
-  if (r.items) properties.items = itemsOf(r.items[0], r.items[1])
+  if (r.items) properties.items = itemsOf(r.items[0], r.items[1], r.itemFields, r.itemRequired)
+  properties.eyebrow = text(EXTRA_LIMITS.eyebrow)
+  if (r.art) properties.art = ART
   if (r.items && r.items[0] > 0) required.push('items')
   if (r.link !== 'none') properties.link = link
   if (r.link === 'required') required.push('link')
@@ -60,8 +66,10 @@ const anySection = {
     heading: text(LIMITS.maxHeading),
     layout: { enum: [...new Set(SECTION_KINDS.flatMap(k => KIND_RULES[k].layouts))] },
     body: text(LIMITS.maxBody),
-    items: itemsOf(0, LIMITS.maxItems),
+    items: itemsOf(0, LIMITS.maxItems, ['art', 'tag', 'price', 'unit'], []),
     link,
+    eyebrow: text(EXTRA_LIMITS.eyebrow),
+    art: ART,
     artwork: { enum: [...new Set(SECTION_KINDS.flatMap(k => KIND_RULES[k].artwork ?? []))] },
   },
   required: ['id', 'kind', 'heading', 'layout'],
@@ -75,6 +83,7 @@ const documentWith = (sectionSchema: unknown) => ({
     name: text(LIMITS.maxName),
     purpose: text(LIMITS.maxPurpose),
     theme,
+    highlights: { type: 'array', maxItems: EXTRA_LIMITS.maxHighlights, items: text(EXTRA_LIMITS.highlight) },
     page: {
       type: 'object',
       properties: {

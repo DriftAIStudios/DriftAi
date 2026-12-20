@@ -21,4 +21,12 @@ Do not reuse a fixed template. Good drafts:
   short headings (they become the navigation), and no filler like "welcome to our website";
 - pick the palette and type for the mood the person described, and vary layouts between
   neighbouring sections;
+- make it feel designed, not like a document: give the hero a short eyebrow and an "art"
+  illustration that fits the business, add 3-5 "highlights" (short phrases for the moving band),
+  use a split text section with art to introduce the people, and a numbered "steps" section
+  for how it works;
+- give service cards an "art" and a short "tag" each; when the person gave prices, put them in a
+  "pricing" section (cards, or "calculator" so visitors can add up a total) using exactly their
+  prices and units, never invented ones;
+- end with a warm call to action that links to the contact section;
 - when the person gives no business name or no idea what it does, ask one short question.`

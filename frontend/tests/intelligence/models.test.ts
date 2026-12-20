@@ -41,7 +41,7 @@ describe('model tiers', () => {
       assert.match(m.artifact.revision!, /^[0-9a-f]{40}$/)
       const rec = buildAppConfig([m]).model_list[0]
       assert.deepEqual((rec.overrides as { conv_config: unknown }).conv_config, upstream.overrides.conv_config)
-      assert.equal((rec.overrides as { context_window_size: number }).context_window_size, 4096)
+      assert.equal((rec.overrides as { context_window_size: number }).context_window_size, 8192)
       assert.deepEqual(rec.required_features, ['shader-f16'])
     }
     assert.equal(MODEL_REGISTRY.filter(m => m.status === 'default').map(m => m.tier).join(), 'powerful,balanced')
@@ -179,7 +179,7 @@ describe('builder turn schema', () => {
 })
 
 describe('real prompts fit the models (regression: an over-strict budget refused every request)', () => {
-  test('create and edit turns, with history and rules, fit a 4,096-token context with their output budgets', async () => {
+  test('create and edit turns, with history and rules, fit the 8,192-token context with their output budgets', async () => {
     const { buildSiteMessages } = await import('../../src/intelligence/site/builder.ts')
     const { upperBoundPromptTokens } = await import('../../src/intelligence/context.ts')
     const { OUTPUT_BUDGET } = await import('../../src/intelligence/contracts.ts')

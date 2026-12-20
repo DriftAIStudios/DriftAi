@@ -135,7 +135,7 @@ function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcom
       </div>
     </div>
     <div ref={frame} className="talk-frame" aria-busy={busy}>
-      {[url,pending].filter(Boolean).map(u=><iframe key={u} sandbox="" title="Website draft" src={u+((u===pending?upcoming:current)?.anchor||'')}
+      {[url,pending].filter(Boolean).map(u=><iframe key={u} sandbox={(u===pending?upcoming:current)?.ai?'allow-scripts':''} title="Website draft" src={u+((u===pending?upcoming:current)?.anchor||'')}
         hidden={u!==url||busy} onLoad={u===pending?loaded:undefined} onError={u===pending?failed:undefined}
         style={{width:width||'100%',height:100/scale+'%',transform:'scale('+scale+')'}}/>)}
       {busy&&<div className="talk-loading">
