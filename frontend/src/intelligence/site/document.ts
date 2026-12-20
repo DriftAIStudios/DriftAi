@@ -353,23 +353,42 @@ export function normalizeTurnShape(v: unknown): string[] {
       notes.push(`Left out ${secs.length - kept.length} section(s) that were missing their content.`)
       secs = kept
     }
-    const heroAt = secs.findIndex(sec => sec.kind === 'hero')
+    let heroAt = secs.findIndex(sec => sec.kind === 'hero')
+    if (heroAt < 0) {
+      // No banner at all: turn the first opening-style section (text or call to action) into the
+      // banner. Its own heading and text are kept as written; nothing is added.
+      const n = secs.findIndex(sec => sec.kind === 'text' || sec.kind === 'cta')
+      if (n >= 0) {
+        const sec = secs[n]
+        sec.kind = 'hero'
+        fixSection(sec)
+        heroAt = n
+        notes.push('Used the opening section as the main banner.')
+      }
+    }
     if (heroAt > 0) {
       secs.unshift(...secs.splice(heroAt, 1))
       notes.push('Moved the main banner to the top.')
     }
     const ids = secs.map(sec => sec.id).filter((x): x is string => typeof x === 'string')
-    const fallbackTarget = ids.find((_, n) => secs[n].kind === 'contact') ?? ids[ids.length - 1]
+    // A button goes to the contact section if there is one, otherwise to the last section that
+    // isn't the button's own section.
+    const targetFor = (own: unknown) => {
+      const contact = secs.find(sec => sec.kind === 'contact' && sec.id !== own && typeof sec.id === 'string')
+      if (contact) return contact.id as string
+      return [...ids].reverse().find(x => x !== own)
+    }
     for (const sec of secs) {
       const rule = KIND_RULES[sec.kind as SectionKind]
       if (!rule || rule.link === 'none') continue
       const link = sec.link
+      const target = targetFor(sec.id)
       if (isObj(link)) {
-        if (typeof link.targetId !== 'string' || !ids.includes(link.targetId)) {
-          if (fallbackTarget && fallbackTarget !== sec.id) link.targetId = fallbackTarget
+        if (typeof link.targetId !== 'string' || !ids.includes(link.targetId) || link.targetId === sec.id) {
+          if (target) link.targetId = target
         }
-      } else if (rule.link === 'required' && fallbackTarget && fallbackTarget !== sec.id) {
-        sec.link = { label: typeof sec.heading === 'string' && sec.heading.length <= LIMITS.maxLinkLabel ? 'Get in touch' : 'Get in touch', targetId: fallbackTarget }
+      } else if (rule.link === 'required' && target) {
+        sec.link = { label: 'Get in touch', targetId: target }
       }
     }
     page.sections = secs

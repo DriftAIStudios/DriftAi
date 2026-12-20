@@ -193,3 +193,53 @@ describe('LocalProvider lifecycle (mock engine; RUN-01, GPU-02, GPU-03)', () => 
     assert.equal(mapEngineError(Object.assign(new Error('mismatch'), { name: 'IntegrityError' })).code, 'download_failed')
   })
 })
+
+describe('grammar fallback (second real-GPU run: GrammarMatcherInitError on the first chunk)', () => {
+  test('a grammar failure on the first streamed chunk retries once in plain JSON mode', async () => {
+    const requests: Record<string, unknown>[] = []
+    const engine: EngineLike = {
+      chat: {
+        completions: {
+          create: async (r: Record<string, unknown>) => {
+            requests.push(r)
+            const withSchema = !!(r.response_format as { schema?: string } | undefined)?.schema
+            return (async function* (): AsyncGenerator<ChunkLike> {
+              if (withSchema) {
+                const err = new Error('Failed to initialize the grammar matcher for response format `json_object`: Aborted().')
+                err.name = 'GrammarMatcherInitError'
+                throw err
+              }
+              yield { choices: [{ delta: { content: '{"ok":true}' } }] }
+              yield { choices: [{ delta: {}, finish_reason: 'stop' }] }
+            })()
+          },
+        },
+      },
+      interruptGenerate() {},
+      async unload() {},
+    }
+    const p = new LocalProvider(deps(engine))
+    await p.prepare('qwen25-1_5b-f16', new AbortController().signal, {})
+    const ev = await collect(p.generate(req({ task: 'site', jsonMode: true, jsonSchema: '{"type":"object"}' }), new AbortController().signal))
+    const done = ev.at(-1) as Extract<RunEvent, { kind: 'complete' }>
+    assert.equal(done.kind, 'complete', JSON.stringify(ev))
+    assert.equal(done.text, '{"ok":true}')
+    assert.equal(requests.length, 2)
+    assert.ok((requests[0].response_format as { schema?: string }).schema)
+    assert.equal((requests[1].response_format as { schema?: string }).schema, undefined)
+  })
+
+  test('other errors on the first chunk are not retried', async () => {
+    let calls = 0
+    const engine: EngineLike = {
+      chat: { completions: { create: async () => { calls++; return (async function* (): AsyncGenerator<ChunkLike> { throw new Error('something else broke') })() } } },
+      interruptGenerate() {},
+      async unload() {},
+    }
+    const p = new LocalProvider(deps(engine))
+    await p.prepare('qwen25-1_5b-f16', new AbortController().signal, {})
+    const ev = await collect(p.generate(req({ task: 'site', jsonMode: true, jsonSchema: '{"type":"object"}' }), new AbortController().signal))
+    assert.equal(ev.at(-1)!.kind, 'error')
+    assert.equal(calls, 1)
+  })
+})

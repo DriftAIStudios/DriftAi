@@ -58,3 +58,52 @@ test('grammar schema is per section kind (cta has no items and requires link)', 
   const faq = kinds.find((k: any) => k.properties.kind.const === 'faq')
   assert.ok(faq.required.includes('items'))
 })
+
+/**
+ * Regressions from the second real-GPU run (same Mac, 2026-12-20 00:13):
+ *  - bike:             no hero at all, and the last section's button pointed at a missing "contact"
+ *  - edit bookkeeping: "GrammarMatcherInitError ... Aborted()" on the first streamed chunk
+ *                      (edit-mode grammar was twice the size of the create grammar)
+ */
+test('bike, second run: no hero + last button to a missing section → opening section becomes the banner, button retargeted', () => {
+  const doc = clone(bikeDoc()) as any
+  doc.page.sections = [
+    { id: 'about', kind: 'text', heading: 'Repairs where your bike is', body: 'We come to you with tools and parts.', layout: 'editorial' },
+    doc.page.sections[1],
+    { id: 'short-id', kind: 'cta', heading: 'Book a repair', layout: 'centered', link: { label: 'Book now', targetId: 'contact' } },
+  ]
+  const turn = { kind: 'create', document: doc, assumptions: [] }
+  assert.equal(parseBuilderTurn(clone(turn)).ok, false)
+  const notes = normalizeTurnShape(turn)
+  const r = parseBuilderTurn(turn)
+  assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))
+  const secs = (turn.document as any).page.sections
+  assert.equal(secs[0].kind, 'hero')
+  assert.equal(secs[0].heading, 'Repairs where your bike is') // its own words, nothing added
+  const cta = secs.find((s: any) => s.id === 'short-id')
+  assert.notEqual(cta.link.targetId, 'short-id')
+  assert.ok(secs.some((s: any) => s.id === cta.link.targetId))
+  assert.ok(notes.some(n => /opening section as the main banner/.test(n)))
+})
+
+test('a button pointing at its own section is retargeted, never left pointing at itself', () => {
+  const doc = clone(bikeDoc()) as any
+  doc.page.sections.push({ id: 'book', kind: 'cta', heading: 'Book', layout: 'centered', link: { label: 'Book', targetId: 'book' } })
+  const turn = { kind: 'create', document: doc, assumptions: [] }
+  normalizeTurnShape(turn)
+  const r = parseBuilderTurn(turn)
+  assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))
+  assert.notEqual((turn.document as any).page.sections.at(-1).link.targetId, 'book')
+})
+
+test('edit-mode grammar is no larger than the create grammar that worked on the real GPU', () => {
+  const editMode = builderTurnSchema(true)
+  const createMode = builderTurnSchema(false)
+  assert.ok(editMode.length <= createMode.length, `${editMode.length} > ${createMode.length}`)
+  const s = JSON.parse(editMode)
+  const edit = s.anyOf.find((k: any) => k.properties.kind.const === 'edit')
+  const ops = edit.properties.operations.items.anyOf.map((o: any) => o.properties.op.const)
+  assert.deepEqual(ops, ['replaceText', 'setTheme', 'insertSection', 'moveSection', 'removeSection'])
+  const insert = edit.properties.operations.items.anyOf[2].properties.section
+  assert.ok(insert.properties.kind.enum.includes('cta') && insert.properties.kind.enum.includes('hero'))
+})

@@ -48,7 +48,27 @@ const sectionFor = (kind: (typeof SECTION_KINDS)[number]) => {
 }
 const section = { anyOf: SECTION_KINDS.map(sectionFor) }
 
-const document = {
+/** One flat section shape for every kind. Used when a site already exists: that schema nests
+ *  sections twice (new sections in edits, and starting over), and the per-kind version made the
+ *  grammar too large for xgrammar on a real GPU ("GrammarMatcherInitError ... Aborted()").
+ *  The tidy-up and the validator still apply every per-kind rule afterwards. */
+const anySection = {
+  type: 'object',
+  properties: {
+    id,
+    kind: { enum: [...SECTION_KINDS] },
+    heading: text(LIMITS.maxHeading),
+    layout: { enum: [...new Set(SECTION_KINDS.flatMap(k => KIND_RULES[k].layouts))] },
+    body: text(LIMITS.maxBody),
+    items: itemsOf(0, LIMITS.maxItems),
+    link,
+    artwork: { enum: [...new Set(SECTION_KINDS.flatMap(k => KIND_RULES[k].artwork ?? []))] },
+  },
+  required: ['id', 'kind', 'heading', 'layout'],
+  additionalProperties: false,
+}
+
+const documentWith = (sectionSchema: unknown) => ({
   type: 'object',
   properties: {
     schemaVersion: { const: 1 },
@@ -61,7 +81,7 @@ const document = {
         id,
         title: text(LIMITS.maxTitle),
         description: text(LIMITS.maxDescription),
-        sections: { type: 'array', minItems: LIMITS.minSections, maxItems: LIMITS.maxSections, items: section },
+        sections: { type: 'array', minItems: LIMITS.minSections, maxItems: LIMITS.maxSections, items: sectionSchema },
       },
       required: ['id', 'title', 'description', 'sections'],
       additionalProperties: false,
@@ -69,11 +89,11 @@ const document = {
   },
   required: ['schemaVersion', 'name', 'purpose', 'theme', 'page'],
   additionalProperties: false,
-}
+})
 
 const assumptions = { type: 'array', maxItems: LIMITS.maxAssumptions, items: text(LIMITS.maxAssumptionLength) }
 
-const edit = {
+const editWith = (section: unknown) => ({
   anyOf: [
     { type: 'object', properties: { op: { const: 'replaceText' }, targetId: id, field: { enum: ['heading', 'body'] }, value: text(LIMITS.maxBody) }, required: ['op', 'targetId', 'field', 'value'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'setTheme' }, theme }, required: ['op', 'theme'], additionalProperties: false },
@@ -81,21 +101,23 @@ const edit = {
     { type: 'object', properties: { op: { const: 'moveSection' }, targetId: id, afterId: { anyOf: [id, { type: 'null' }] } }, required: ['op', 'targetId', 'afterId'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'removeSection' }, targetId: id }, required: ['op', 'targetId'], additionalProperties: false },
   ],
-}
+})
 
-const TURN_KINDS = {
-  create: { type: 'object', properties: { kind: { const: 'create' }, document, assumptions }, required: ['kind', 'document', 'assumptions'], additionalProperties: false },
-  edit: { type: 'object', properties: { kind: { const: 'edit' }, operations: { type: 'array', minItems: 1, maxItems: LIMITS.maxEdits, items: edit }, assumptions }, required: ['kind', 'operations', 'assumptions'], additionalProperties: false },
+const turnKinds = (sectionSchema: unknown) => ({
+  create: { type: 'object', properties: { kind: { const: 'create' }, document: documentWith(sectionSchema), assumptions }, required: ['kind', 'document', 'assumptions'], additionalProperties: false },
+  edit: { type: 'object', properties: { kind: { const: 'edit' }, operations: { type: 'array', minItems: 1, maxItems: LIMITS.maxEdits, items: editWith(sectionSchema) }, assumptions }, required: ['kind', 'operations', 'assumptions'], additionalProperties: false },
   answer: { type: 'object', properties: { kind: { const: 'answer' }, reply: text(LIMITS.maxReply), evidenceNodeIds: { type: 'array', maxItems: 12, items: id } }, required: ['kind', 'reply', 'evidenceNodeIds'], additionalProperties: false },
   clarify: { type: 'object', properties: { kind: { const: 'clarify' }, question: text(LIMITS.maxQuestion) }, required: ['kind', 'question'], additionalProperties: false },
   unsupported: { type: 'object', properties: { kind: { const: 'unsupported' }, reason: text(LIMITS.maxReply) }, required: ['kind', 'reason'], additionalProperties: false },
-} as const
+})
 
 /**
  * Schema for the turns that make sense right now: with no site yet the model may only create,
  * clarify or decline; with a site it may edit, answer, clarify, decline, or (start over) create.
  */
 export function builderTurnSchema(hasSite: boolean): string {
-  const kinds = hasSite ? [TURN_KINDS.edit, TURN_KINDS.answer, TURN_KINDS.clarify, TURN_KINDS.unsupported, TURN_KINDS.create] : [TURN_KINDS.create, TURN_KINDS.clarify, TURN_KINDS.unsupported]
+  // New site: the strict per-kind grammar. Existing site: the flat section shape (see anySection).
+  const k = turnKinds(hasSite ? anySection : section)
+  const kinds = hasSite ? [k.edit, k.answer, k.clarify, k.unsupported, k.create] : [k.create, k.clarify, k.unsupported]
   return JSON.stringify({ anyOf: kinds })
 }

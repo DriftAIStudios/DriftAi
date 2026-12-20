@@ -262,8 +262,15 @@ export class LocalProvider implements IntelligenceProvider {
         ...(model.thinking ? { extra_body: { enable_thinking: false } } : {}),
       })
       // If the grammar engine rejects the schema, retry once with plain JSON mode (same local model).
+      // The rejection can come when the request is created or, with streaming, on the first chunk
+      // (xgrammar builds its matcher during prefill), so both places fall back, once.
+      let schemaOn = !!(request.jsonMode && request.jsonSchema)
+      const grammarFailed = (err: unknown) => schemaOn && /grammar|schema|xgrammar|json_schema/i.test(String(err instanceof Error ? `${err.name} ${err.message}` : err))
       const create = () => engine.chat.completions.create(body(true)).catch(err => {
-        if (request.jsonSchema && /grammar|schema|xgrammar|json_schema/i.test(String(err instanceof Error ? err.message : err))) return engine.chat.completions.create(body(false))
+        if (grammarFailed(err)) {
+          schemaOn = false
+          return engine.chat.completions.create(body(false))
+        }
         throw err
       })
       const stream = await Promise.race([create(), stopped])
@@ -277,7 +284,23 @@ export class LocalProvider implements IntelligenceProvider {
       let bytes = 0
       let finish = ''
       for (;;) {
-        const next = await Promise.race([iterator.next(), stopped])
+        let next: IteratorResult<ChunkLike> | 'cancel' | 'deadline'
+        try {
+          next = await Promise.race([iterator.next(), stopped])
+        } catch (err) {
+          if (!text && grammarFailed(err)) {
+            schemaOn = false
+            const plain = await Promise.race([engine.chat.completions.create(body(false)), stopped])
+            if (plain === 'cancel' || plain === 'deadline') {
+              await this.interruptOrReset(null)
+              yield { kind: 'error', code: plain === 'cancel' ? 'canceled' : 'deadline', retryable: true }
+              return
+            }
+            iterator = plain[Symbol.asyncIterator]()
+            continue
+          }
+          throw err
+        }
         if (next === 'cancel' || next === 'deadline') {
           await this.interruptOrReset(iterator)
           yield { kind: 'error', code: next === 'cancel' ? 'canceled' : 'deadline', retryable: true }
