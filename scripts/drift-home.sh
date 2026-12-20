@@ -171,7 +171,10 @@ else
     sleep 5
   done
   [ -n "$LIVE_OK" ] || die "Uploaded, but $LIVE doesn't serve the new version yet. If the deploy output above shows a *preview* URL, rerun with DRIFT_CF_BRANCH=<production branch>."
-  curl -fsSL --max-time 30 "$LIVE/" | grep -oE '/assets/index-[A-Za-z0-9_-]+\.js' | head -1 | xargs -I{} curl -fsSL --max-time 30 "$LIVE{}" -o "$CACHE/live-new.js" || true
+  # The build splits the code into several files (the sign-in ID sits in a shared chunk, not
+  # index-*.js), so join every script the page loads before looking for it.
+  : > "$CACHE/live-new.js"
+  for js in $(curl -fsSL --max-time 30 "$LIVE/" | grep -oE '/assets/[A-Za-z0-9_.-]+\.js' | sort -u); do curl -fsSL --max-time 30 "$LIVE$js" >> "$CACHE/live-new.js" || true; done
   if [ -n "$GCID" ]; then grep -q "$GCID" "$CACHE/live-new.js" && ok "Live: Google sign-in ID unchanged" || echo "  ! Couldn't confirm the sign-in ID in the live bundle; check that Google sign-in still works."; fi
   curl -fsS --max-time 15 "$LIVE/api/intelligence/free-chat" -X POST -H 'content-type: application/json' -d '{}' -o /dev/null -w '%{http_code}' 2>/dev/null | grep -q '^503$' && ok "Live: optional cloud AI is off (503), as intended"
   ok "Deployed: $LIVE now has the free on-device AI (Website chat → “Use free Drift AI”)"
