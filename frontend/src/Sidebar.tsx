@@ -1,9 +1,11 @@
-import { CalendarDays, ChartSpline, HelpCircle, Home, LogIn, LogOut, Moon, Search, SquarePen, Sun, X } from 'lucide-react'
+import { CalendarDays, ChartSpline, HelpCircle, Home, LogIn, LogOut, Moon, Search, Sparkles, SquarePen, Sun, X } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useAuth, UserAvatar } from './auth.tsx'
 import DriftLogo from './DriftLogo.tsx'
 import { titleOf, type Note } from './notes.ts'
 import type { AppView } from './types.ts'
+
+const INTELLIGENCE_ENABLED = import.meta.env.VITE_DRIFT_INTELLIGENCE_ENABLED === 'true'
 
 const day = (t: number) => new Date(t).toDateString()
 function groupOf(t: number) {
@@ -59,6 +61,7 @@ export default function Sidebar({ notes, openId, onOpen, onNew, onNavigate, ligh
             <span className="flex-1">Calendar</span>
             {calendarCount > 0 && <span className="num border border-line bg-surface-1 px-1.5 py-0.5 text-[12px] text-faint">{calendarCount}</span>}
           </button>
+          {INTELLIGENCE_ENABLED && <button type="button" onClick={() => onNavigate('intelligence')} className={row(false)}><Sparkles size={15} aria-hidden /> Drift Intelligence</button>}
           <button type="button" onClick={() => onNavigate('how-it-works')} className={row(false)}><HelpCircle size={15} aria-hidden /> How it works</button>
         </div>
 

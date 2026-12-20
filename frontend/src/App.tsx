@@ -42,6 +42,8 @@ import type {
 import { usd } from './ui.tsx'
 
 // Lazy-loaded routes & modals for lean initial landing bundle
+// Drift Intelligence: the literal env check lets Vite drop the feature (and WebLLM) from builds where it is off.
+const IntelligenceStudio = import.meta.env.VITE_DRIFT_INTELLIGENCE_ENABLED === 'true' ? lazy(() => import('./intelligence/IntelligenceStudio.tsx')) : null
 const CalendarView = lazy(() => import('./CalendarView.tsx'))
 import HowItWorksPage from './HowItWorksPage.tsx'
 const DecisionBriefModal = lazy(() => import('./DecisionBriefModal.tsx'))
@@ -507,6 +509,15 @@ export default function App({ scope, signedIn, justCreated=false }: { scope: str
       <ErrorBoundary fallbackTitle="Could not load How It Works">
         <Suspense fallback={<ViewSkeleton label="Loading methodology page…" />}>
           <HowItWorksPage questions={view==='questions'} onBack={() => setView('landing')} onNavigate={setView} />
+        </Suspense>
+      </ErrorBoundary>
+    )
+  }
+  if (view === 'intelligence' && IntelligenceStudio) {
+    return (
+      <ErrorBoundary fallbackTitle="Could not load Drift Intelligence">
+        <Suspense fallback={<ViewSkeleton label="Loading Drift Intelligence…" />}>
+          <IntelligenceStudio onBack={() => setView('simulator')} />
         </Suspense>
       </ErrorBoundary>
     )

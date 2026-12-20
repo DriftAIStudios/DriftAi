@@ -94,4 +94,4 @@ export interface CalendarEvent {
 }
 export type CalendarEventInput = Omit<CalendarEvent, 'id' | 'syncState'>
 
-export type AppView = 'landing' | 'simulator' | 'calendar' | 'questions' | 'how-it-works' | 'signin'
+export type AppView = 'landing' | 'simulator' | 'calendar' | 'questions' | 'how-it-works' | 'signin' | 'intelligence'

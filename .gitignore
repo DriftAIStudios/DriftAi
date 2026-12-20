@@ -5,4 +5,7 @@ __pycache__/
 *.db
 *.pyc
 .env*
+# Public build switches only (no secrets): turns Drift Intelligence on in production builds.
+!frontend/.env.production
 .site-dev/
+.venv-drift-local

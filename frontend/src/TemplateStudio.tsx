@@ -9,9 +9,15 @@ import './template-studio.css'
 // The server-backed builder is separate from the local templates and off unless this build opts in.
 // Even then it appears only when the server says it is ready; it never replaces or silently backs up the local flow.
 const SiteBuilder = import.meta.env.VITE_SITE_BUILDER_ENABLED === 'true' ? lazy(() => import('./sites/SiteBuilder')) : null
+// Drift Intelligence: free on-device AI for this chat. Off (and not even bundled) unless the build opts in.
+// The person turns it on and downloads the model explicitly; until then the local templates answer as before.
+const AI_ENABLED = import.meta.env.VITE_DRIFT_INTELLIGENCE_ENABLED === 'true'
+const loadBridge = AI_ENABLED ? () => import('./intelligence/templateBridge') : null
+const TemplateAiPanel = AI_ENABLED ? lazy(() => import('./intelligence/ui/TemplateAiPanel')) : null
 
 type Line={key:number,user:boolean,text:string,version?:number}
-type Revision={page:Page,id:number,anchor:string}
+type Revision={page?:Page,id:number,anchor:string,ai?:{html:string,name:string}}
+const nameOf=(r?:Revision)=>r?.ai?.name||r?.page?.copy.name||'website'
 // Only built-in fragments can scroll a preview. No user text goes into a URL.
 function sectionForEdit(before:Page|undefined,after:Page){
   if(!before||before.id!==after.id||before.genre!==after.genre)return ''
@@ -73,11 +79,11 @@ function Composer({busy,send,stop,initial=false,current}:{
         if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!e.repeat)post()}
       }} value={text}/>
     <div className="talk-sendrow">
-      {initial?<span className="talk-free"><DriftLogo size={18} showWordmark={false}/> Start free</span>:current?<label className="talk-fields"><Pencil size={14}/> Edit by message <ChevronDown size={14}/>
+      {initial?<span className="talk-free"><DriftLogo size={18} showWordmark={false}/> Start free</span>:current?.ai?<span>On-device AI</span>:current?.page?<label className="talk-fields"><Pencil size={14}/> Edit by message <ChevronDown size={14}/>
         <select disabled={busy} aria-label="Edit by message" value="" onChange={e=>{
           const field=fields.find(f=>f[1]===e.currentTarget.value)
           if(!field)return
-          setEdit({field,value:current.page.copy[field[0]],version:current.id})
+          setEdit({field,value:current.page!.copy[field[0]],version:current.id})
           box.current?.focus({preventScroll:true})
           requestAnimationFrame(()=>box.current?.select())
         }}>
@@ -111,7 +117,7 @@ function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcom
   },[])
   const scale=width&&space?Math.min(1,space/width):1
   const Device=width===390?Smartphone:width===768?Tablet:width?Monitor:Laptop
-  const name=current?.page.copy.name||'website'
+  const name=nameOf(current)
   const file=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'website'
   return <section className="talk-preview" aria-label="Website preview">
     <div className="talk-bar">
@@ -159,6 +165,19 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
   const messages=useRef(0)
   const pool=useRef(new Set<string>())
   const latest=lines.at(-1)
+  const [aiOn,setAiOn]=useState(false)
+  const [aiPanel,setAiPanel]=useState(false)
+  const [aiBusy,setAiBusy]=useState(false)
+  const aiCtrl=useRef<AbortController|null>(null)
+  useEffect(()=>{
+    if(!aiPanel||!loadBridge)return
+    let live=true,off=()=>{}
+    loadBridge().then(b=>{if(!live)return;setAiOn(b.aiReady());off=b.onAiChange(()=>setAiOn(b.aiReady()))}).catch(()=>undefined)
+    return ()=>{live=false;off()}
+  },[aiPanel])
+  useEffect(()=>()=>aiCtrl.current?.abort(),[])
+  const busy=!!job||aiBusy
+  const stopAll=()=>{if(aiBusy)aiCtrl.current?.abort();else abort()}
   function release(u:string){
     if(u&&pool.current.delete(u))URL.revokeObjectURL(u)
   }
@@ -202,8 +221,10 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
     const frame=requestAnimationFrame(()=>{
       if(token!==sequence.current)return
       try{
-        const p=job.history.pages[job.history.index].page
-        const html=siteHTML(p.id,p.copy,p.shade,p.general,p.genre)
+        const r=job.history.pages[job.history.index]
+        const p=r.page
+        const html=r.ai?r.ai.html:p?siteHTML(p.id,p.copy,p.shade,p.general,p.genre):''
+        if(!html)throw new Error('empty revision')
         const u=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}))
         pool.current.add(u);prepare(u)
       }catch{abort(true)}
@@ -230,15 +251,34 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
       requestAnimationFrame(()=>dialog.current?.querySelector<HTMLButtonElement>('.talk-expand')?.focus({preventScroll:true}))
     }
   }
+  async function sendAi(request:string,fresh:boolean){
+    const bridge=await loadBridge!()
+    const ctrl=new AbortController()
+    aiCtrl.current=ctrl;setAiBusy(true);show('chat')
+    try{
+      const r=await bridge.aiTurn(request,ctrl.signal,fresh)
+      if(r.kind==='site'){
+        const pages=[...history.pages.slice(0,history.index+1),{ai:{html:r.html,name:r.name},id:++versions.current,anchor:''}].slice(-16)
+        render({history:{pages,index:pages.length-1},reply:r.reply})
+      }else say(r.reply)
+    }catch{say('The on-device AI stopped unexpectedly. Nothing was changed.')}
+    finally{aiCtrl.current=null;setAiBusy(false)}
+  }
   function send(request:string,field?:Field,fresh=false){
-    if(job)return
+    if(job||aiBusy)return
+    if(!field&&aiOn&&loadBridge){
+      open();setRetry(null);say(request,true)
+      // A template draft can't be edited by the AI, so the first AI message starts a new site.
+      void sendAi(request,fresh||!current?.ai)
+      return
+    }
     open();setRetry(null);say(field?field[1]+': '+request:request,true)
     // A homepage request never inherits a previous site's copy or palette.
     // The last 16 completed versions remain reachable with undo and redo.
-    if(field&&current&&request===current.page.copy[field[0]]){
+    if(field&&current?.page&&request===current.page.copy[field[0]]){
       show('chat');return say('That’s already in the preview.')
     }
-    const {page,step,reply}=field&&current
+    const {page,step,reply}=field&&current?.page
       ?{page:{...current.page,copy:{...current.page.copy,[field[0]]:request}},step:undefined,reply:field[1]+' updated.'}
       :respond(request,fresh?undefined:current?.page)
     if(step){
@@ -262,22 +302,23 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
       {cards.map((t,i)=><button key={t.id} aria-haspopup="dialog" aria-label={t.name+' · '+units[i]} title={t.prompt} onClick={()=>send(t.prompt,undefined,true)}>
         <img alt="" src={t.image} width="36" height="30"/>{units[i]}<ArrowUpRight size={14}/></button>)}
     </div>
-    <p className="talk-note" id="site-disclosure">Local templates · Fictional examples · No AI or publishing</p>
+    <p className="talk-note" id="site-disclosure">{aiOn?'On-device AI · Your words stay on this device · No publishing':'Local templates · Fictional examples · No AI or publishing'}</p>
+    {TemplateAiPanel&&!aiOn&&<button type="button" className="talk-return drift-ai-open" onClick={()=>{setAiPanel(true);open()}}>Use free on-device AI →</button>}
     {SiteBuilder&&<SiteBoundary><Suspense fallback={null}><SiteBuilder/></Suspense></SiteBoundary>}
     {!!lines.length&&<button className="talk-return" onClick={open}>Continue conversation →</button>}
     <dialog ref={dialog} className="talk" data-view={view} data-preview={hasPreview} aria-label="Drift website conversation" aria-describedby="talk-disclosure"
       onCancel={e=>{if(job){e.preventDefault();abort()}else if(view==='large'){e.preventDefault();show('preview')}}}
       onClose={()=>{abort();show('chat');onVisibility(false);opener.current?.focus({preventScroll:true})}}>
       <header>
-        <div className="talk-title"><DriftLogo size={24}/>{current&&<span>{current.page.copy.name}</span>}</div>
+        <div className="talk-title"><DriftLogo size={24}/>{current&&<span>{nameOf(current)}</span>}</div>
         {hasPreview&&<div className="talk-switch" role="group" aria-label="Conversation view">
           <button aria-pressed={view==='chat'} onClick={()=>switchView('chat')}><MessageCircle size={14}/>Chat</button>
           <button aria-pressed={view!=='chat'} onClick={()=>switchView('preview')}><Eye size={15}/>Preview</button>
         </div>}
         <div className="talk-tools">
           {current&&<span className="talk-version">v{current.id}</span>}
-          <button aria-label="Undo" title="Undo" onClick={()=>selectRevision(history.index-1)} disabled={!!job||history.index<1}><Undo2 size={17}/></button>
-          <button aria-label="Redo" title="Redo" onClick={()=>selectRevision(history.index+1)} disabled={!!job||history.index+1>=history.pages.length}><Redo2 size={17}/></button>
+          <button aria-label="Undo" title="Undo" onClick={()=>selectRevision(history.index-1)} disabled={busy||history.index<1}><Undo2 size={17}/></button>
+          <button aria-label="Redo" title="Redo" onClick={()=>selectRevision(history.index+1)} disabled={busy||history.index+1>=history.pages.length}><Redo2 size={17}/></button>
           <button className="talk-close" aria-label="Close conversation" onClick={()=>dialog.current?.close()}><X size={21}/></button>
         </div>
       </header>
@@ -289,21 +330,24 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
               {!l.user&&<DriftLogo size={21} showWordmark={false}/>}<div><span className="sr-only">{l.user?'You':'Drift'} · </span>{l.text}
                 {index>=0&&<button className="talk-restore" disabled={!!job} onClick={()=>selectRevision(index)}>
                   {index===history.index?<Check size={14}/>:<Eye size={14}/>}
-                  {index===history.index?'Preview':'View'} v{l.version} · {history.pages[index].page.copy.name}
+                  {index===history.index?'Preview':'View'} v{l.version} · {nameOf(history.pages[index])}
                 </button>}
               </div></div>
           })}
         </div>
         {retry&&<button className="talk-retry" onClick={()=>render(retry)}>Try again</button>}
         {job&&<p role="status" className="talk-working">Preparing your preview…</p>}
+        {aiBusy&&<p role="status" className="talk-working">Writing your site on this device… this can take a minute.</p>}
       </div>
       {hasPreview&&<Preview url={url} current={current} upcoming={job?.history.pages[job.history.index]} pending={pending} busy={!!job} loaded={()=>commit(pending)} failed={()=>abort(true)} stop={()=>abort()}
         large={view==='large'} toggle={()=>show(view==='large'?'preview':'large')}/>}
       <footer>
         {view==='preview'&&latest&&!latest.user&&<button className="talk-latest" aria-live="polite" onClick={()=>switchView('chat')}><DriftLogo showWordmark={false} size={18}/><span>{latest.text}</span></button>}
-        {current&&!job&&!retry&&history.pages.length===1&&<div className="talk-hints"><button onClick={()=>send(current.page.shade==='dark'?'Make it light':'Make it dark')}>{current.page.shade==='dark'?'Make it light':'Make it dark'}</button><button onClick={()=>send('What are the colors?')}>Show colors</button></div>}
-        <Composer current={current} busy={!!job} send={send} stop={()=>abort()}/>
-        <p id="talk-disclosure">Local templates · No AI or publishing · Export before leaving</p>
+        {current?.page&&!busy&&!retry&&history.pages.length===1&&<div className="talk-hints"><button onClick={()=>send(current.page!.shade==='dark'?'Make it light':'Make it dark')}>{current.page.shade==='dark'?'Make it light':'Make it dark'}</button><button onClick={()=>send('What are the colors?')}>Show colors</button></div>}
+        {TemplateAiPanel&&aiPanel&&!aiOn&&<Suspense fallback={null}><TemplateAiPanel/></Suspense>}
+        <Composer current={current} busy={busy} send={send} stop={stopAll}/>
+        <p id="talk-disclosure">{aiOn?'On-device AI · Nothing leaves this device · Export before leaving':'Local templates · No AI or publishing · Export before leaving'}
+          {TemplateAiPanel&&!aiOn&&!aiPanel&&<> · <button type="button" className="drift-ai-link" onClick={()=>setAiPanel(true)}>Use free on-device AI</button></>}</p>
       </footer>
     </dialog>
   </section>
