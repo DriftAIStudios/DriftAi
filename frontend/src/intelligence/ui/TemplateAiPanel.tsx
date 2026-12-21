@@ -23,7 +23,7 @@ export default function TemplateAiPanel() {
       {cloud?.ready && (
         <div className="drift-ai-cloud">
           <p><strong>Drift Cloud AI</strong>: best quality, free, usually ready in seconds.</p>
-          <p className="drift-ai-note">Each message you send in this chat goes to Drift’s free cloud AI ({cloud.modelAlias}{cloud.modelAlias === 'gpt-oss-120b' ? ', run by Groq' : ', run by Cloudflare'}) to write the site{pics ? ', and short picture descriptions go to Cloudflare’s free image AI to make real pictures' : ''}. Don’t include private details. There’s a daily free limit; after that Drift uses the on-device AI and illustrations.</p>
+          <p className="drift-ai-note">Each message you send in this chat goes to Drift’s free cloud AI ({cloud.provider === 'groq' ? `${cloud.modelAlias}, run by Groq` : cloud.provider === 'google' ? 'run by Google' : `${cloud.modelAlias}, run by Cloudflare`}) to write the site{cloud.provider === 'groq' && cloud.fallback === 'google' ? ', or to Google’s free AI when Groq is busy' : ''}{pics ? ', and short picture descriptions go to Cloudflare’s free image AI to make real pictures' : ''}.{cloud.provider === 'google' || cloud.fallback === 'google' ? ' Google may use free-tier messages to improve its products.' : ''} Don’t include private details. There’s a daily free limit; after that Drift uses the on-device AI and illustrations.</p>
           <button type="button" className="drift-ai-cloud-on" onClick={() => { setPicturesOn(pics); setCloudOn(cloud.modelAlias) }}>Turn on Drift Cloud AI</button>
           <p className="drift-ai-or">Or keep everything on this device:</p>
         </div>

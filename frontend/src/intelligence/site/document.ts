@@ -315,12 +315,13 @@ export function dataIssues(doc: SiteDocument, constraints: ReadonlyArray<Constra
   const issues: Issue[] = []
   const text = allText(doc).join('\n')
   const active = new Set(constraints.filter(c => c.active).map(c => c.kind))
-  const suppliedDigits = supplied.replace(/[^\d.]/g, ' ')
+  // A full stop that ends a sentence ("puncture fix £12.") is not part of the number.
+  const suppliedNumbers = supplied.replace(/[^\d.]/g, ' ').split(/\s+/).map(d => d.replace(/^\.+|\.+$/g, '')).filter(Boolean)
   for (const p of text.match(new RegExp(PRICE_RE.source, 'gi')) ?? []) {
     if (active.has('forbid_prices')) issues.push('the page shows a price, but the user said no prices')
     else {
       const amount = (p.match(/\d+(?:[.,]\d+)?/) ?? [''])[0].replace(',', '.')
-      if (!amount || !suppliedDigits.split(/\s+/).some(d => d === amount || d === amount.replace(/\.0+$/, ''))) issues.push(`the page shows a price the user never supplied ("${p.trim()}")`)
+      if (!amount || !suppliedNumbers.some(d => d === amount || d === amount.replace(/\.0+$/, ''))) issues.push(`the page shows a price the user never supplied ("${p.trim()}")`)
     }
   }
   const phones = text.match(new RegExp(PHONE_RE, 'g')) ?? []

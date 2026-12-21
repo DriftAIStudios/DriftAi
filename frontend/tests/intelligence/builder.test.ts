@@ -202,3 +202,13 @@ test('the AI instructions contain no example price or phone number for a small m
     assert.doesNotMatch(text, PHONE_RE)
   }
 })
+
+test('a price the user typed at the end of a sentence counts as supplied', async () => {
+  const { dataIssues } = await import('../../src/intelligence/site/document.ts')
+  const doc = JSON.parse(JSON.stringify(bikeDoc()))
+  doc.page.sections[doc.page.sections.length - 1].body = 'Puncture fix £12.'
+  assert.deepEqual(dataIssues(doc, [], 'Tune-up is £45, puncture fix £12.'), [])
+  assert.deepEqual(dataIssues(doc, [], 'Puncture fix is £12... ask us.'), [])
+  assert.equal(dataIssues(doc, [], 'Puncture fix is £15.').length, 1)
+})
+
