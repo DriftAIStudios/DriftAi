@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import { ConstraintLedger } from '../../src/intelligence/context.ts'
 import { DEADLINES } from '../../src/intelligence/contracts.ts'
-import { buildSiteMessages, COMPACT_DRAFT, manualEdit, restoreRevision, runBuilderTurn, starterDocument } from '../../src/intelligence/site/builder.ts'
+import { buildSiteMessages, COMPACT_DRAFT, missingFacts, manualEdit, restoreRevision, runBuilderTurn, starterDocument } from '../../src/intelligence/site/builder.ts'
 import { renderSite, sha256Hex } from '../../src/intelligence/site/renderer.ts'
 import { MemoryStore, StoreConflict } from '../../src/intelligence/storage.ts'
 import { bikeDoc, create, FixtureProvider } from './helpers.ts'
@@ -176,4 +176,29 @@ describe('time and size for a new site (real GPU: pottery hit the 120 s limit at
     assert.equal(light.calls[0].deadlineMs, DEADLINES.generationMs)
     assert.ok(!light.calls[0].messages.at(-1)!.content.includes(COMPACT_DRAFT))
   })
+})
+
+describe('facts the user did not give are named, so a small model does not invent them', () => {
+  test('no prices, phone or email given: all three are named', () => {
+    const m = missingFacts(['A site for Clay Corner, an independent pottery studio offering weekend wheel classes.'])
+    assert.match(m, /no prices/)
+    assert.match(m, /no phone number/)
+    assert.match(m, /no email address/)
+    const msgs = buildSiteMessages(null, 'A site for Clay Corner, a pottery studio.', '', [])
+    assert.ok(msgs.at(-1)!.content.includes(m))
+  })
+  test('facts the user gave, now or earlier in the chat, are not named', () => {
+    assert.equal(missingFacts(['Classes are $40 each. Call 555-123-4567 or write hello@clay.test']), '')
+    assert.doesNotMatch(missingFacts(['Pottery studio', 'Classes are $40 each']), /no prices/)
+  })
+})
+
+test('the AI instructions contain no example price or phone number for a small model to copy', async () => {
+  const { SCHEMA_GUIDE } = await import('../../src/intelligence/site/document.ts')
+  const { SITE_SYSTEM_PROMPT } = await import('../../src/intelligence/site/prompt.ts')
+  const { PRICE_RE, PHONE_RE } = await import('../../src/intelligence/context.ts')
+  for (const text of [SCHEMA_GUIDE, SITE_SYSTEM_PROMPT]) {
+    assert.doesNotMatch(text, PRICE_RE)
+    assert.doesNotMatch(text, PHONE_RE)
+  }
 })

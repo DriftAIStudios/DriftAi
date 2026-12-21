@@ -170,7 +170,7 @@ export function parseSection(v: unknown, path: string, issues: Issue[]): Section
         }
         if (rule.itemFields.includes('price') && (it.price !== undefined || rule.itemRequired.includes('price'))) {
           const pr = str(it, 'price', p, EXTRA_LIMITS.price, issues)
-          if (pr !== undefined && !PRICE_TEXT.test(pr.trim())) issues.push(`${p}.price: write it like $65 or Free`)
+          if (pr !== undefined && !PRICE_TEXT.test(pr.trim())) issues.push(`${p}.price: write a currency sign then digits, or Free`)
           else if (pr) item.price = pr.trim()
         }
         section.items!.push(item)
@@ -545,7 +545,8 @@ DOC = {"schemaVersion":1,"name":text,"purpose":text,
  "page":{"id":"home","title":text,"description":text,"sections":[SECTION, 3-10 items, first is hero]}}
 SECTION = {"id":ID,"kind":K,"heading":text,"layout":L, optional "eyebrow":short label above the heading, "body":text, "art":ART, "photo":PHOTO, "items":[ITEM], "link":{"label":text,"targetId":"other-section-id"}}
 ID = lowercase words joined by hyphens, different for every section (for example classes, visit-us)
-ITEM = {"title":text,"body":text, optional "art":ART, "photo":PHOTO, "tag":short label, "price":"$65" or "Free", "unit":"a night"}
+ITEM = {"title":text,"body":text, optional "art":ART, "photo":PHOTO, "tag":short label, "price":PRICE, "unit":what the price is for}
+PRICE = only a price the person wrote, copied exactly (a currency sign then digits), or "Free"; leave "price" out when the person gave none
 PHOTO = what a picture of this should show, max 160 chars, concrete and visual, no people's names, no text in the picture (e.g. "a scruffy dog asleep on a cream sofa while a tabby cat watches")
 ART = one built-in illustration: ${ILLUSTRATIONS.join('|')}
 Kinds and layouts: hero: split|centered (art, link to the most useful section) · text: editorial|centered|split (body required; split shows art beside it) · services: cards|rows (1-6 items; items may have art, tag, price, unit) · steps: numbered (2-6 items, title + body each) · pricing: cards|calculator (1-6 items, every item needs a price the person gave; calculator lets visitors add up a total) · faq: rows (1-6 items, title=question, body=answer, no link) · gallery: cards|editorial (items may have art, no link) · cta: centered|split (link required, may have art) · contact: centered|editorial (body required, no items, no link)
