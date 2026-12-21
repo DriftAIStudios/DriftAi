@@ -5,6 +5,8 @@
 #   3. Connects Workers AI and that database to the Pages project, leaving everything else as it is.
 #   4. Deploys driftai.pages.dev (bash ~/drift-all.sh) and checks that pictures are on.
 # There is no key to paste: it uses your own Cloudflare sign-in, which is never printed or saved.
+# It remembers your "Workers Free" answer for 90 days and the deploy remembers your
+# "Deploy anyway" answer, so after the first run it needs nothing from you.
 # Turn pictures off again:  bash ~/drift-photos-setup.sh off
 # Usage:  bash ~/drift-photos-setup.sh
 set -euo pipefail
@@ -17,7 +19,8 @@ bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 ok() { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 warn() { printf '  \033[33m!\033[0m %s\n' "$*"; }
 die() { printf '  \033[31m✗\033[0m %s\n' "$*"; exit 1; }
-ask_yes() { local a; printf '  %s [y/N] ' "$1"; read -r a <"${DRIFT_TTY:-/dev/tty}"; [ "$a" = "y" ] || [ "$a" = "Y" ]; }
+# Accepts y/Y even if a stray key (like Esc) was pressed first.
+ask_yes() { local a; printf '  %s [y/N] ' "$1"; read -r a <"${DRIFT_TTY:-/dev/tty}"; a="$(printf '%s' "$a" | tr -cd 'a-zA-Z')"; [ "$a" = "y" ] || [ "$a" = "Y" ]; }
 put() { printf '%s' "$2" | CLOUDFLARE_ACCOUNT_ID="$ACCOUNT" npx --yes "$WRANGLER" pages secret put "$1" --project-name "$PROJECT" >/dev/null 2>&1 || die "Cloudflare didn't save $1. Paste this output to Claude."; }
 deploy() {
   bold "Deploying so the change takes effect"
@@ -102,9 +105,20 @@ if [ "${1:-}" = "off" ]; then
 fi
 
 bold "Check the plan (this is what keeps it free)"
-echo "  Open https://dash.cloudflare.com/$ACCOUNT/workers/plans"
-echo "  On Workers Free, going over the daily allowance just fails. You can't be billed."
-ask_yes "Does that page say your plan is Workers Free?" || die "Stopped: Drift only uses the free plan. Nothing was changed."
+PLAN_FILE="$HOME/.cache/drift-ai/free-plan-confirmed"
+mkdir -p "$HOME/.cache/drift-ai"
+# File holds "<account id> <YYYY-MM-DD you confirmed>". Re-asked after REVIEW_DAYS or for another account.
+SAVED_ACCOUNT=""; SAVED_DATE=""
+[ -f "$PLAN_FILE" ] && read -r SAVED_ACCOUNT SAVED_DATE <"$PLAN_FILE" || true
+AGE_DAYS="$(node -p "const d=Date.parse(process.argv[1]); Number.isFinite(d) ? Math.floor((Date.now()-d)/864e5) : 9999" "${SAVED_DATE:-x}")"
+if [ "$SAVED_ACCOUNT" = "$ACCOUNT" ] && [ "$AGE_DAYS" -ge 0 ] && [ "$AGE_DAYS" -lt "$REVIEW_DAYS" ]; then
+  ok "You confirmed Workers Free on $SAVED_DATE (asked again after $REVIEW_DAYS days)"
+else
+  echo "  Open https://dash.cloudflare.com/$ACCOUNT/workers/plans"
+  echo "  On Workers Free, going over the daily allowance just fails. You can't be billed."
+  ask_yes "Does that page say your plan is Workers Free?" || die "Stopped: Drift only uses the free plan. Nothing was changed."
+  printf '%s %s\n' "$ACCOUNT" "$(date +%Y-%m-%d)" >"$PLAN_FILE"
+fi
 
 bold "Connecting the free picture AI"
 node "$WORK/cf.mjs" connect "$ACCOUNT" "$PROJECT" || exit 1
