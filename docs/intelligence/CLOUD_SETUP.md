@@ -63,6 +63,14 @@ Set `DRIFT_FREE_CLOUD_ENABLED` to `false` in Cloudflare (or delete the key at co
 
 Drift can make real pictures for each site (hero, "about" section, service cards) with **FLUX.1 schnell** on Cloudflare's **free** Workers AI allowance: 10,000 "neurons" a day, about 58 per picture, so roughly 150 pictures a day for the whole site, at most 5 per website. On the **Workers Free** plan, going over just fails, and the site keeps its illustrations. Nothing is ever billed. A free usage ledger also stops at 9,000 a day and about 25 pictures per visitor, so you'd stay inside the free amount even if billing were ever turned on.
 
+**One script does all of it** (no key to paste; it asks you to confirm the Workers Free plan):
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/SankeerthMallesh/DriftAi/main/scripts/drift-photos-setup.sh" -o ~/drift-photos-setup.sh && bash ~/drift-photos-setup.sh
+```
+
+Or by hand:
+
 1. **Check the plan:** Cloudflare dashboard → Workers & Pages → Plans. It must say **Workers Free**.
 2. **Create the ledger** (free): Storage & Databases → D1 SQL Database → **Create** → name `drift-ai-usage`.
 3. **Add two bindings** to the Pages project: Workers & Pages → your project → Settings → **Bindings** → Add (Production):
