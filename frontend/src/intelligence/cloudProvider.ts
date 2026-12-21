@@ -26,15 +26,17 @@ function hasSiteOf(request: RunRequest): { hasSite?: boolean } {
 export interface CloudStatus {
   ready: boolean
   modelAlias: string | null
+  /** Which company runs the model, so the chat can say where messages go. */
+  provider?: 'groq' | 'cloudflare' | null
 }
 
 /** Asks the server whether the free cloud route is configured. Any failure means "not ready". */
 export async function fetchCloudStatus(fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<CloudStatus> {
   try {
     const res = await fetchImpl('/api/intelligence/capabilities', { credentials: 'same-origin' })
-    const data = (await res.json()) as { freeCloud?: { ready?: unknown; modelAlias?: unknown } }
+    const data = (await res.json()) as { freeCloud?: { ready?: unknown; modelAlias?: unknown; provider?: unknown } }
     const ready = res.ok && data.freeCloud?.ready === true && typeof data.freeCloud.modelAlias === 'string'
-    return { ready, modelAlias: ready ? (data.freeCloud!.modelAlias as string) : null }
+    return { ready, modelAlias: ready ? (data.freeCloud!.modelAlias as string) : null, provider: ready ? (data.freeCloud!.provider === 'groq' ? 'groq' : 'cloudflare') : null }
   } catch {
     return { ready: false, modelAlias: null }
   }

@@ -19,7 +19,7 @@
 #  NOTE: it deploys what's on GitHub `main`. Sankeerth's unpushed "Remove the inner focus outline"
 #  change on the live site will be replaced unless he pushes it first.
 #
-#  Options:  DRIFT_SKIP_DEPLOY=1  DRIFT_SKIP_BATTERY=1  DRIFT_TESTS=20  DRIFT_CF_PROJECT=name
+#  Options:  DRIFT_GPU_TEST=1  DRIFT_SKIP_DEPLOY=1  DRIFT_SKIP_BATTERY=1  DRIFT_TESTS=20  DRIFT_CF_PROJECT=name
 #            DRIFT_CF_BRANCH=main  (put them before `bash`, e.g. DRIFT_SKIP_DEPLOY=1 bash …)
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -137,7 +137,21 @@ run "Existing frontend tests" node --test qa/*.test.mjs
 run "Zero-spend check (no paid AI anywhere in the feature)" node scripts/check-zero-spend.mjs
 run "Production build" npm run build
 
-# ── 3. Real-model smoke test on this Mac's GPU ──────────────────────────────────────────────
+start_test_page() {
+  [ -n "$DEV_PID" ] && return 0
+  VITE_DRIFT_INTELLIGENCE_ENABLED=true ./node_modules/.bin/vite --host 127.0.0.1 --port "$PORT" --strictPort >>"$LOG" 2>&1 &
+  DEV_PID=$!
+  for _ in $(seq 1 40); do curl -fs -o /dev/null "http://127.0.0.1:$PORT/intelligence-battery.html" && break; sleep 0.5; done
+  curl -fs -o /dev/null "http://127.0.0.1:$PORT/intelligence-battery.html" || die "The local test page did not start."
+  ok "Local test page running (127.0.0.1 only)"
+}
+
+# ── 3. Real-model smoke test on this Mac's GPU (opt-in) ─────────────────────────────────────
+# Off by default: the free cloud AI (Groq) is what visitors use first, and this test takes 10-15
+# minutes on a MacBook Air. Run it with DRIFT_GPU_TEST=1 after changing the on-device AI.
+if [ "${DRIFT_GPU_TEST:-}" != "1" ]; then
+bold "3/5  On-device AI test on this Mac's GPU: skipped (add DRIFT_GPU_TEST=1 to run it)"
+else
 bold "3/5  Real-model smoke test on this Mac's GPU"
 PW="$CACHE/playwright"
 if [ ! -d "$PW/node_modules/playwright" ]; then
@@ -145,11 +159,7 @@ if [ ! -d "$PW/node_modules/playwright" ]; then
   run "Installed the Chrome driver (Playwright $PLAYWRIGHT_VERSION, uses your installed Chrome)" env PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm install --prefix "$PW" --no-audit --no-fund --ignore-scripts "playwright@$PLAYWRIGHT_VERSION"
 fi
 export PLAYWRIGHT_MODULE="$PW/node_modules/playwright"
-VITE_DRIFT_INTELLIGENCE_ENABLED=true ./node_modules/.bin/vite --host 127.0.0.1 --port "$PORT" --strictPort >>"$LOG" 2>&1 &
-DEV_PID=$!
-for _ in $(seq 1 40); do curl -fs -o /dev/null "http://127.0.0.1:$PORT/intelligence-battery.html" && break; sleep 0.5; done
-curl -fs -o /dev/null "http://127.0.0.1:$PORT/intelligence-battery.html" || die "The local test page did not start."
-ok "Local test page running (127.0.0.1 only)"
+start_test_page
 echo "  A Chrome window will open and download the light model (~0.9 GB) the first time. Leave it open."
 if node scripts/drift-ai-battery.mjs --url "http://127.0.0.1:$PORT/intelligence-battery.html" --out "$CACHE/smoke-$STAMP" --tests 6 --models qwen25-1_5b-f16 --hours 1; then
   ok "Real model loaded on this GPU and ran"
@@ -161,6 +171,7 @@ grep -q '| done |' "$CACHE/smoke-$STAMP/summary.md" || die "The light model did 
 SMOKE_SITES="$( { find "$CACHE/smoke-$STAMP/websites" -name "*.html" 2>/dev/null || true; } | wc -l | tr -d ' ')"
 [ "${SMOKE_SITES:-0}" -ge 1 ] || die "The model ran but produced no valid website in the smoke test. Not deploying. See $CACHE/smoke-$STAMP/summary.md"
 ok "Smoke test made $SMOKE_SITES valid website(s)"
+fi
 
 # ── 4. Deploy ───────────────────────────────────────────────────────────────────────────────
 if [ "${DRIFT_SKIP_DEPLOY:-}" = "1" ]; then
@@ -233,6 +244,8 @@ if [ "${DRIFT_SKIP_BATTERY:-}" = "1" ]; then
 else
   bold "5/5  Real-model battery: $TESTS tests per model, all models this Mac can run"
   echo "  This downloads up to ~8.4 GB once and takes a few hours. Leave the Chrome window open; the Mac stays awake."
+  export PLAYWRIGHT_MODULE="$CACHE/playwright/node_modules/playwright"
+  start_test_page
   node scripts/drift-ai-battery.mjs --url "http://127.0.0.1:$PORT/intelligence-battery.html" --out "$OUT" --tests "$TESTS" --hours 12 || echo "  (The battery reported a problem; see the summary.)"
   ok "Results: $OUT"
   command -v open >/dev/null && open "$OUT" || true

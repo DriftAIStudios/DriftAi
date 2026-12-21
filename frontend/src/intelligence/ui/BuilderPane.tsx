@@ -37,8 +37,9 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
   const [cloud, setCloud] = useState<CloudStatus>({ ready: false, modelAlias: null })
   const [cloudChoice, setCloudChoice] = useState<boolean | null>(null)
   const cloudProvider = useMemo(() => new CloudProvider(FLAGS), [])
-  // Default to the cloud only where this device can't run the local model at all.
-  const useCloud = cloud.ready && (cloudChoice ?? ai.supported === false)
+  // The free cloud AI (Groq) is the default whenever it is switched on: the on-device model is
+  // much slower (about 1-2 minutes a site on a MacBook Air). Visitors can still pick "This device".
+  const useCloud = cloud.ready && (cloudChoice ?? true)
 
   useEffect(() => {
     if (!FLAGS.freeCloudDisplay) return
@@ -191,7 +192,9 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
             </div>
             <p className="text-[13px] text-soft">
               {useCloud
-                ? 'Your messages and the current draft are sent to Cloudflare’s free AI when you press Send. Needs sign-in, with a daily limit.'
+                ? cloud.provider === 'groq'
+                  ? 'Your messages and the current draft are sent to Groq’s free AI when you press Send. Free, with a daily limit.'
+                  : 'Your messages and the current draft are sent to Cloudflare’s free AI when you press Send. Needs sign-in, with a daily limit.'
                 : 'Runs in this browser. Nothing leaves your device. Slow on older computers.'}
             </p>
           </div>

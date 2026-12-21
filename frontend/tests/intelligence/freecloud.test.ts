@@ -152,9 +152,11 @@ describe('free cloud: route with real deps', () => {
 describe('free cloud: browser side', () => {
   test('capabilities are read defensively', async () => {
     const ok = (async () => new Response(JSON.stringify({ freeCloud: { ready: true, modelAlias: 'llama-3.3-70b' } }))) as unknown as typeof fetch
-    assert.deepEqual(await fetchCloudStatus(ok), { ready: true, modelAlias: 'llama-3.3-70b' })
+    assert.deepEqual(await fetchCloudStatus(ok), { ready: true, modelAlias: 'llama-3.3-70b', provider: 'cloudflare' })
+    const groq = (async () => new Response(JSON.stringify({ freeCloud: { ready: true, provider: 'groq', modelAlias: 'gpt-oss-120b' } }))) as unknown as typeof fetch
+    assert.deepEqual(await fetchCloudStatus(groq), { ready: true, modelAlias: 'gpt-oss-120b', provider: 'groq' })
     const off = (async () => new Response(JSON.stringify({ freeCloud: { ready: false, reasons: ['kill_switch_off'] } }))) as unknown as typeof fetch
-    assert.deepEqual(await fetchCloudStatus(off), { ready: false, modelAlias: null })
+    assert.deepEqual(await fetchCloudStatus(off), { ready: false, modelAlias: null, provider: null })
     assert.deepEqual(await fetchCloudStatus((async () => { throw new Error('offline') }) as unknown as typeof fetch), { ready: false, modelAlias: null })
   })
   test('a turn sent with the cloud option on approves each call for exactly its text, and says which grammar', async () => {

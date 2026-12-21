@@ -1,13 +1,13 @@
 #!/bin/bash
 # drift-all.sh — one run: free space → check for unpushed DriftAI work → deploy Drift Intelligence
-# (+ the 100-test model battery if there's room). Needs mac-cleanup.sh and drift-deploy-home.sh in ~.
+# (+ the 100-test model battery with DRIFT_BATTERY=1). Needs mac-cleanup.sh and drift-deploy-home.sh in ~.
 set -u
 bold() { printf '\n\033[1m%s\033[0m\n' "$*"; }
 free_gb() { df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}'; }
 
 bold "Step A — free up space"
-echo "  $(free_gb) GB free. The deploy needs ~4 GB; the deploy + 100-test battery needs ~15 GB."
-if [ "$(free_gb)" -lt 15 ]; then
+echo "  $(free_gb) GB free. The deploy needs ~4 GB."
+if [ "$(free_gb)" -lt 4 ]; then
   bash ~/mac-cleanup.sh
 else
   echo "  Enough space already — skipping cleanup."
@@ -41,11 +41,12 @@ if [ "$STOP" = 1 ]; then
 fi
 
 bold "Step C — deploy"
-if [ "$(free_gb)" -ge 15 ]; then
+# The 100-test on-device battery (hours, ~15 GB) only runs when asked: DRIFT_BATTERY=1.
+if [ "${DRIFT_BATTERY:-}" = "1" ] && [ "$(free_gb)" -ge 15 ]; then
   echo "  $(free_gb) GB free: deploying and then running the full model battery."
   bash ~/drift-deploy-home.sh
 elif [ "$(free_gb)" -ge 4 ]; then
-  echo "  $(free_gb) GB free: deploying now; the model battery is skipped (needs ~15 GB)."
+  echo "  $(free_gb) GB free: deploying now."
   DRIFT_SKIP_BATTERY=1 bash ~/drift-deploy-home.sh
 else
   echo "  ✗ Only $(free_gb) GB free; the deploy needs about 4 GB."
