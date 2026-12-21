@@ -158,3 +158,20 @@ body:has(dialog.talk[open]){overflow:hidden}
 #root .drift-ai-cloud .drift-ai-note{font-size:13px;color:var(--soft)}
 #root .drift-ai-cloud-on{min-height:44px;padding:0 16px;border-radius:999px;font-weight:600;cursor:pointer}
 #root .drift-ai-or{font-size:13px;color:var(--soft);margin:10px 0 0}
+
+/* Drift's questions before the first draft */
+#root .talk-questions{display:grid;gap:14px;margin-top:12px}
+#root .talk-questions fieldset{border:0;margin:0;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);display:grid;gap:9px}
+#root .talk-questions fieldset:disabled{opacity:.6}
+#root .talk-questions legend{float:left;width:100%;padding:0;font-weight:600;font-size:14px;line-height:1.35}
+#root .talk-chips{display:flex;flex-wrap:wrap;gap:7px}
+#root .talk-chips button{display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:13px;padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:transparent;color:inherit;cursor:pointer;transition:background-color .15s ease,border-color .15s ease}
+#root .talk-chips button:hover{border-color:rgba(255,255,255,.4)}
+#root .talk-chips button[aria-pressed=true]{background:#e9e6ff;color:#1b1840;border-color:#e9e6ff}
+#root .talk-chips button:focus-visible,#root .talk-questions input:focus-visible,#root .talk-q-actions button:focus-visible{outline:2px solid #a8a0ff;outline-offset:2px}
+#root .talk-questions input{font:inherit;font-size:13px;padding:8px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(0,0,0,.18);color:inherit;min-width:0}
+#root .talk-q-actions{display:flex;flex-wrap:wrap;gap:8px}
+#root .talk-q-build,#root .talk-q-skip{font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:999px;cursor:pointer;border:1px solid transparent}
+#root .talk-q-build{background:#fff;color:#14122b}
+#root .talk-q-skip{background:transparent;color:inherit;border-color:rgba(255,255,255,.22)}
+@media (prefers-reduced-motion:reduce){#root .talk-chips button{transition:none}}

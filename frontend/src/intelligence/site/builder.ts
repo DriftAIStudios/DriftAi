@@ -9,7 +9,7 @@ import { ConstraintLedger, EMAIL_RE, PHONE_RE, PRICE_RE, type Constraint } from 
 import { safeParseJson } from '../json.ts'
 import { getModel } from '../modelRegistry.ts'
 import { randomId, StoreConflict, type ProjectStore, type RevisionRecord } from '../storage.ts'
-import { dataIssues, normalizeTurnShape, parseBuilderTurn, SCHEMA_GUIDE, type BuilderTurn, type SiteDocument } from './document.ts'
+import { dataIssues, normalizeTurnShape, parseBuilderTurn, SCHEMA_GUIDE, type BuilderTurn, type Question, type SiteDocument } from './document.ts'
 import { applyEdits, describeChanges, diffDocuments, heroId, scopeIssues, type Change, type EditScope } from './editor.ts'
 import { RENDERER_VERSION, renderSite, sha256Hex } from './renderer.ts'
 import { builderTurnSchema } from './schema.ts'
@@ -20,7 +20,7 @@ export { SITE_SYSTEM_PROMPT }
 export type BuilderOutcome =
   | { kind: 'committed'; revision: RevisionRecord; reply: string; changes: Change[]; assumptions: string[]; origin: Origin; repaired: boolean }
   | { kind: 'answer'; reply: string; evidence: string[]; origin: Origin }
-  | { kind: 'clarify'; question: string; origin: Origin }
+  | { kind: 'clarify'; question: string; questions?: Question[]; origin: Origin }
   | { kind: 'unsupported'; reason: string; origin: Origin }
   | { kind: 'failed'; code: FailureCode | 'conflict' | 'rejected'; message: string; issues?: string[]; diagnostics?: RejectionDiagnostics }
 
@@ -58,6 +58,14 @@ export function editScopeFor(ledger: ConstraintLedger, base: SiteDocument | null
  *  on a slow GPU and gives a small model less room to make mistakes. */
 export const COMPACT_DRAFT = 'Keep this draft compact so it finishes quickly: 4 to 6 sections, each body one or two short sentences, at most 4 items in any list, at most 4 highlights.'
 
+/** Asked of capable (cloud) models creating a site: room for a fuller, more specific draft. */
+export const RICH_DRAFT = 'Write a complete, specific draft: 5 to 8 sections; the hero body says in one or two sentences what this business does, for whom and where; every heading and body uses this business\'s own details, not slogans any business could use; each item body is one or two concrete sentences.'
+
+/** Before the first draft of a new site, a capable model asks a few quick questions about what
+ *  would most improve it. The person can answer by tapping, type, or say "just build it". */
+export const ASK_FIRST = 'This is the first message about this site. Before building, ask: return "clarify" with "question" as one friendly sentence and "questions" as 2 to 4 short questions about facts the user has NOT given that would most change the site (for example what they offer, prices, area or address, opening hours, how to contact or book, who their customers are, the look and feel), each with 2 to 5 short tap-to-answer "options" that fit this business. Never ask about something the user already said. Only if the description already covers the business, what it offers, where it is, how to reach it and the look, return "create" instead. Shape: {"kind":"clarify","question":"A few quick questions so the site fits you:","questions":[{"ask":"Which services do you offer?","options":["first likely answer","second","third"]},{"ask":"…","options":["…","…"]}]}'
+export const JUST_BUILD = /\b(just|go ahead and|please)\s+(build|make|create|do)\b|\b(skip|no)\s+(the\s+)?questions?\b|\bbuild it( now)?\b/i
+
 /** Facts the user has not given, said plainly. Small models invent a price for anything that
  *  sounds like it charges (pottery classes got a made-up price on a real GPU), which Drift then rejects. */
 export function missingFacts(userTexts: ReadonlyArray<string>): string {
@@ -69,13 +77,15 @@ export function missingFacts(userTexts: ReadonlyArray<string>): string {
   return none.length ? `The user has given ${none.join(', ')}. Do not make any up.` : ''
 }
 
-export function buildSiteMessages(base: SiteDocument | null, userText: string, constraints: string, history: ReadonlyArray<{ role: 'user' | 'assistant'; text: string }>, compact = false): ChatMessage[] {
+export function buildSiteMessages(base: SiteDocument | null, userText: string, constraints: string, history: ReadonlyArray<{ role: 'user' | 'assistant'; text: string }>, compact = false, askFirst = false): ChatMessage[] {
   const facts = missingFacts([userText, ...history.filter(h => h.role === 'user').map(h => h.text)])
   const recent = history.slice(-4).map(h => `${h.role === 'user' ? 'User' : 'Drift'}: ${h.text.slice(0, 400)}`).join('\n')
   const current = base ? JSON.stringify(base) : 'none yet'
   const instruction = base
     ? 'There is a current site. Unless the user clearly asks to start over, return "edit" with the smallest operations, "answer" for questions about it, or "clarify".'
-    : `There is no site yet. Return "create" with an original document, or "clarify" if the business is unclear.${compact ? ` ${COMPACT_DRAFT}` : ''}`
+    : askFirst
+      ? `There is no site yet. ${ASK_FIRST} When you do create, follow this: ${RICH_DRAFT}`
+      : `There is no site yet. Return "create" with an original document, or "clarify" if the business is unclear.${compact ? ` ${COMPACT_DRAFT}` : ` ${RICH_DRAFT}`}`
   return [
     { role: 'system', content: `${SITE_SYSTEM_PROMPT}\n\n${SCHEMA_GUIDE}` },
     {
@@ -154,7 +164,10 @@ export async function runBuilderTurn(input: BuilderTurnInput): Promise<BuilderOu
   const constraints = ledger.active('site')
   const scopeRule = editScopeFor(ledger, base)
   const supplied = [input.userText, ...input.history.filter(h => h.role === 'user').map(h => h.text)].join('\n')
-  const messages = buildSiteMessages(base, input.userText, ledger.describe('site'), input.history, !base && !!getModel(input.modelId)?.lowResource)
+  const light = !!getModel(input.modelId)?.lowResource
+  // Ask before the first draft, once, on models good enough to ask useful questions.
+  const askFirst = !base && !light && !getModel(input.modelId) && !input.history.some(h => h.role === 'assistant') && !JUST_BUILD.test(input.userText)
+  const messages = buildSiteMessages(base, input.userText, ledger.describe('site'), input.history, !base && light, askFirst)
   const budget = base ? OUTPUT_BUDGET.siteEdit : OUTPUT_BUDGET.siteCreate
   const deadlineMs = base ? DEADLINES.generationMs : DEADLINES.siteCreateMs
   const schema = builderTurnSchema(!!base)
@@ -209,7 +222,7 @@ export async function runBuilderTurn(input: BuilderTurnInput): Promise<BuilderOu
   }
   if (turn.kind === 'clarify') {
     await finish('done')
-    return { kind: 'clarify', question: turn.question, origin }
+    return turn.questions?.length ? { kind: 'clarify', question: turn.question, questions: turn.questions, origin } : { kind: 'clarify', question: turn.question, origin }
   }
   if (turn.kind === 'unsupported') {
     await finish('done')

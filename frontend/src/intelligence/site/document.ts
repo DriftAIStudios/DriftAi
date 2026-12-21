@@ -61,11 +61,17 @@ export type Edit =
   | { op: 'moveSection'; targetId: string; afterId: string | null }
   | { op: 'removeSection'; targetId: string }
 
+/** A short question asked before the first draft, with tap-to-answer options. */
+export interface Question {
+  ask: string
+  options: string[]
+}
+
 export type BuilderTurn =
   | { kind: 'create'; document: SiteDocument; assumptions: string[] }
   | { kind: 'edit'; operations: Edit[]; assumptions: string[] }
   | { kind: 'answer'; reply: string; evidenceNodeIds: string[] }
-  | { kind: 'clarify'; question: string }
+  | { kind: 'clarify'; question: string; questions?: Question[] }
   | { kind: 'unsupported'; reason: string }
 
 /** Per-kind rules. `items`: [min,max] or null (not allowed). `art`: may show an illustration.
@@ -334,7 +340,40 @@ export function dataIssues(doc: SiteDocument, constraints: ReadonlyArray<Constra
     if (active.has('forbid_email')) issues.push('the page shows an email address, but the user said no email')
     else if (!supplied.toLowerCase().includes(m.toLowerCase())) issues.push(`invented email address "${m}"`)
   }
+  // Street addresses and postcodes: only ones the user typed (models invent "12 Railway Street, LS1 4AB").
+  const flat = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  const said = flat(supplied)
+  for (const m of [...(text.match(new RegExp(STREET_RE, 'gi')) ?? []), ...(text.match(new RegExp(POSTCODE_RE, 'g')) ?? [])]) {
+    if (!said.includes(flat(m))) issues.push(`invented address "${m.trim()}": use only an address the user wrote, or leave it out`)
+  }
   return [...new Set(issues)]
+}
+
+const STREET_RE = /\b\d{1,5}[a-z]?,?\s+(?:[A-Z][A-Za-z'’-]+\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Way|Drive|Dr|Place|Pl|Square|Sq|Boulevard|Blvd|Court|Ct|Terrace|Close|Crescent|Row|Parade|Hill|Walk|Gardens|Grove|Mews|Yard|Arcade|Highway|Hwy|Parkway|Pkwy)\b\.?/
+const POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b/
+
+export const QUESTION_LIMITS = { count: 4, ask: 140, options: 5, option: 48 } as const
+
+function parseQuestions(v: unknown, issues: Issue[]): Question[] {
+  if (v === undefined) return []
+  if (!Array.isArray(v) || v.length > QUESTION_LIMITS.count) {
+    issues.push(`questions: list of up to ${QUESTION_LIMITS.count}`)
+    return []
+  }
+  const out: Question[] = []
+  v.forEach((q, n) => {
+    const path = `questions[${n}]`
+    if (!isObj(q)) return issues.push(`${path}: must be an object`)
+    onlyKeys(q, ['ask', 'options'], path, issues)
+    const ask = str(q, 'ask', path, QUESTION_LIMITS.ask, issues)
+    const opts = q.options === undefined ? [] : q.options
+    if (!Array.isArray(opts) || opts.length > QUESTION_LIMITS.options || opts.some(o => typeof o !== 'string' || !o.trim() || o.length > QUESTION_LIMITS.option)) {
+      issues.push(`${path}.options: up to ${QUESTION_LIMITS.options} short answers`)
+      return
+    }
+    if (ask) out.push({ ask, options: [...new Set((opts as string[]).map(o => o.trim()))] })
+  })
+  return out
 }
 
 function parseAssumptions(o: Obj, issues: Issue[]): string[] {
@@ -544,9 +583,10 @@ export function parseBuilderTurn(v: unknown): TurnResult {
       return issues.length || reply === undefined ? { ok: false, issues } : { ok: true, turn: { kind: 'answer', reply, evidenceNodeIds: ev as string[] } }
     }
     case 'clarify': {
-      onlyKeys(v, ['kind', 'question'], 'turn', issues)
+      onlyKeys(v, ['kind', 'question', 'questions'], 'turn', issues)
       const question = str(v, 'question', 'turn', LIMITS.maxQuestion, issues)
-      return issues.length || question === undefined ? { ok: false, issues } : { ok: true, turn: { kind: 'clarify', question } }
+      const questions = parseQuestions(v.questions, issues)
+      return issues.length || question === undefined ? { ok: false, issues } : { ok: true, turn: questions.length ? { kind: 'clarify', question, questions } : { kind: 'clarify', question } }
     }
     case 'unsupported': {
       onlyKeys(v, ['kind', 'reason'], 'turn', issues)
@@ -563,7 +603,7 @@ export const SCHEMA_GUIDE = `One JSON object, one of:
 {"kind":"create","document":DOC,"assumptions":[text]}
 {"kind":"edit","operations":[OP,...1-12],"assumptions":[text]}
 {"kind":"answer","reply":text,"evidenceNodeIds":[section ids]}
-{"kind":"clarify","question":text}
+{"kind":"clarify","question":text, optional "questions":[{"ask":short question,"options":[2-5 short tap-to-answer choices]}, 1-4 items]}
 {"kind":"unsupported","reason":text}
 DOC = {"schemaVersion":1,"name":text,"purpose":text,
  "theme":{"palette":"paper|midnight|ocean|warm|forest|rose|ink|ember","display":"sans|serif","density":"airy|compact","corners":"soft|square"},

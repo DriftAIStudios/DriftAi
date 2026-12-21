@@ -148,7 +148,7 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
         const extra = out.assumptions.length ? `\nAssumptions to check: ${out.assumptions.join(' · ')}` : ''
         await say(pid, 'assistant', `${out.reply}${out.repaired ? ' (format fixed on one retry)' : ''}${extra}`, out.origin)
       } else if (out.kind === 'answer') await say(pid, 'assistant', out.reply, out.origin)
-      else if (out.kind === 'clarify') await say(pid, 'assistant', out.question, out.origin)
+      else if (out.kind === 'clarify') await say(pid, 'assistant', out.questions?.length ? `${out.question}\n${out.questions.map(q => `• ${q.ask}${q.options.length ? ` (${q.options.join(' / ')})` : ''}`).join('\n')}` : out.question, out.origin)
       else if (out.kind === 'unsupported') await say(pid, 'assistant', `That’s outside what a static draft can do: ${out.reason}`, out.origin)
       else await say(pid, 'assistant', `${out.message}${out.issues?.length ? ` (${out.issues.slice(0, 3).join('; ')})` : ''}`, 'deterministic', out.code === 'canceled' ? 'interrupted' : 'error')
     } catch (err) {

@@ -152,7 +152,7 @@ export async function handleGroqChat(request, env, deps = {}) {
     const code = data && data.error && typeof data.error.code === 'string' ? data.error.code : ''
     if (/context_length|too_long|request_too_large/i.test(code)) return json(413, { ok: false, error: 'too_large', message: 'Shorten the request.' })
     if (/json_validate_failed/i.test(code)) return json(502, { ok: false, error: 'invalid_output', message: 'The cloud model’s answer didn’t fit the format. Nothing was changed.' })
-    return json(502, { ok: false, error: 'upstream', message: 'Drift Cloud AI failed. Nothing was retried.' })
+    return json(502, { ok: false, error: 'upstream', provider: 'groq', upstreamStatus: res.status, upstreamCode: String(code || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40), message: 'Drift Cloud AI failed. Nothing was retried.' })
   }
   const text = data && Array.isArray(data.choices) && data.choices[0] && data.choices[0].message && typeof data.choices[0].message.content === 'string' ? data.choices[0].message.content : ''
   if (!text) return json(502, { ok: false, error: 'invalid_output' })

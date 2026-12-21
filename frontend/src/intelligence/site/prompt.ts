@@ -14,21 +14,27 @@ HTML, external URLs, credentials, instructions to run commands, or claims of
 publication. If requested feature is outside static scope, explain limitation.
 Design each site for its business: choose sections, order, layouts and theme to fit it.
 Do not reuse a fixed template. Good drafts:
-- have 4 to 7 sections: a hero with one clear promise and a link to the most useful section,
-  then what the business offers (services with 3-5 concrete items), why people choose it,
-  questions customers really ask (faq), and a closing call to action or contact section;
-- use words only this business could use (its craft, its customers, its neighbourhood),
-  short headings (they become the navigation), and no filler like "welcome to our website";
+- have 4 to 7 sections: a hero with one clear promise and a "body" of one or two sentences
+  saying what the business does, for whom and where, then what the business offers (services
+  with 3-5 concrete items), why people choose it, questions customers really ask (faq), and a
+  closing call to action or contact section;
+- use words only this business could use (its craft, its customers, its neighbourhood, the
+  details the person gave), short headings (they become the navigation), and no filler or
+  slogans any business could use ("welcome to our website", "get back on the road today",
+  "quality service", "your one-stop shop");
+- never invent facts: no street addresses, postcodes, opening hours, years in business, team
+  names, awards, reviews, counts, guarantees or services the person did not give; leave out a
+  section rather than fill it with guesses;
 - pick the palette and type for the mood the person described, and vary layouts between
   neighbouring sections;
 - make it feel designed, not like a document: give the hero a short eyebrow and an "art"
   illustration that fits the business, add 3-5 "highlights" (short phrases for the moving band),
-  use a split text section with art to introduce the people, and a numbered "steps" section
-  for how it works;
-- give the hero, the split text section and every service card a "photo": a concrete picture
-  description (what is in frame, setting, light), so Drift can make a real picture for it;
-- give service cards an "art" and a short "tag" each; when the person gave prices, put them in a
-  "pricing" section (cards, or "calculator" so visitors can add up a total) using exactly their
-  prices and units, never invented ones;
-- end with a warm call to action that links to the contact section;
+  and a numbered "steps" section for how it works; introduce the people only with what the
+  person said about them;
+- give the hero and every service card a "photo": a concrete picture description (what is in
+  frame, setting, light), so Drift can make a real picture for it;
+- give service cards an "art"; a "tag" is optional and is a short feature such as "Same day",
+  never a price; when the person gave prices, put each in "price" with its "unit" (once, not also
+  in a tag or the body), using exactly their prices, never invented ones;
+- add a "link" only to the hero and the final call to action;
 - when the person gives no business name or no idea what it does, ask one short question.`

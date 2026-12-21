@@ -1,0 +1,73 @@
+/**
+ * Site quality: questions before the first draft, no invented addresses, richer cloud drafts, and
+ * the layout fixes found on the live Spoke & Chain test (doubled prices, orphan cards, stray links,
+ * clip-art hero).
+ */
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ASK_FIRST, buildSiteMessages, COMPACT_DRAFT, JUST_BUILD, RICH_DRAFT } from '../../src/intelligence/site/builder.ts'
+import { dataIssues, parseBuilderTurn, SCHEMA_GUIDE, type SiteDocument } from '../../src/intelligence/site/document.ts'
+import { SITE_SYSTEM_PROMPT } from '../../src/intelligence/site/prompt.ts'
+import { renderSite } from '../../src/intelligence/site/renderer.ts'
+import { builderTurnSchema } from '../../src/intelligence/site/schema.ts'
+import { bikeDoc } from './helpers.ts'
+
+const doc = (): SiteDocument => JSON.parse(JSON.stringify(bikeDoc()))
+
+test('an invented street address or postcode is rejected; one the user typed is fine', () => {
+  const d = doc()
+  d.page.sections[d.page.sections.length - 1].body = 'Visit us at 12 Railway Street, Leeds LS1 4AB.'
+  const issues = dataIssues(d, [], 'A bike repair shop in Leeds.')
+  assert.equal(issues.filter(i => i.startsWith('invented address')).length, 2)
+  assert.deepEqual(dataIssues(d, [], 'We are at 12 Railway Street, Leeds LS1 4AB'), [])
+  d.page.sections[d.page.sections.length - 1].body = 'Come by the Leeds workshop on Saturday.'
+  assert.deepEqual(dataIssues(d, [], 'bike shop'), [])
+})
+
+test('questions before the first draft: parsed, limited, and in the format guide and schema', () => {
+  const ok = parseBuilderTurn({ kind: 'clarify', question: 'A few quick questions:', questions: [{ ask: 'Which services?', options: ['Tune-ups', 'Repairs'] }, { ask: 'Opening hours?', options: [] }] })
+  assert.ok(ok.ok && ok.turn.kind === 'clarify' && ok.turn.questions?.length === 2)
+  assert.equal(parseBuilderTurn({ kind: 'clarify', question: 'x', questions: Array.from({ length: 5 }, () => ({ ask: 'q', options: [] })) }).ok, false)
+  assert.equal(parseBuilderTurn({ kind: 'clarify', question: 'x', questions: [{ ask: 'q', options: ['a'.repeat(80)] }] }).ok, false)
+  assert.equal(parseBuilderTurn({ kind: 'clarify', question: 'x', questions: [{ ask: 'q', options: [], extra: 1 }] }).ok, false)
+  assert.ok(parseBuilderTurn({ kind: 'clarify', question: 'Which city?' }).ok, 'a plain question still works')
+  assert.match(SCHEMA_GUIDE, /"questions"/)
+  assert.match(builderTurnSchema(false), /"questions"/)
+})
+
+test('the first message asks; answers, "just build it" and small models build', () => {
+  const ask = buildSiteMessages(null, 'A site for a bike shop', '(none)', [], false, true)[1].content
+  assert.ok(ask.includes(ASK_FIRST) && ask.includes(RICH_DRAFT))
+  const build = buildSiteMessages(null, 'My answers: tune-ups', '(none)', [{ role: 'user', text: 'bike shop' }, { role: 'assistant', text: 'Questions' }], false, false)[1].content
+  assert.ok(!build.includes(ASK_FIRST) && build.includes(RICH_DRAFT))
+  const small = buildSiteMessages(null, 'A site for a bike shop', '(none)', [], true, false)[1].content
+  assert.ok(small.includes(COMPACT_DRAFT) && !small.includes(RICH_DRAFT) && !small.includes(ASK_FIRST))
+  for (const t of ['Just build it with what I gave you.', 'skip the questions', 'build it now', 'please make it']) assert.ok(JUST_BUILD.test(t), t)
+  for (const t of ['Make a website for a bike shop', 'We build custom frames']) assert.ok(!JUST_BUILD.test(t), t)
+})
+
+test('the instructions forbid invented facts, generic slogans and prices in tags', () => {
+  assert.match(SITE_SYSTEM_PROMPT, /never invent facts: no street addresses/)
+  assert.match(SITE_SYSTEM_PROMPT, /never a price/)
+  assert.match(SITE_SYSTEM_PROMPT, /"link" only to the hero and the final call to action/)
+})
+
+test('layout: one price per card, even grids, no stray links, the real offer instead of clip art', () => {
+  const d = doc()
+  d.page.sections.push({ id: 'visit', kind: 'contact', heading: 'Visit', layout: 'centered', body: 'Walk in any time we are open.' } as SiteDocument['page']['sections'][number])
+  const offer = { id: 'prices', kind: 'pricing', heading: 'Prices', layout: 'cards', link: { label: 'Book', targetId: 'visit' }, items: [
+    { title: 'Tune-up', body: 'Full check.', tag: '£45', price: '£45', unit: 'per bike' },
+    { title: 'Puncture fix', body: 'Patch or tube.', tag: 'Same day', price: '£12', unit: 'per tyre' },
+    { title: 'Wheel truing', body: 'Straight wheels.' },
+    { title: 'Brakes', body: 'Pads and cables.' },
+  ] } as SiteDocument['page']['sections'][number]
+  d.page.sections.splice(1, 0, offer)
+  d.page.sections[2] = { ...d.page.sections[2], link: { label: 'Next', targetId: d.page.sections[3].id } }
+  const html = renderSite(d)
+  assert.equal((html.match(/>£45</g) ?? []).length, 2, 'once on the card, once in the hero panel; never as a tag too')
+  assert.ok(html.includes('class="tag inline">Same day<'))
+  assert.ok(html.includes('class="cards n-4"'))
+  assert.ok(html.includes('class="hero-art is-panel"') && html.includes('<b>£12</b>'))
+  assert.ok(!html.includes('>Next</a>'), 'a link that only jumps to the next section is dropped')
+  assert.ok(html.includes('>Book</a>'), 'a link to the contact section stays')
+})

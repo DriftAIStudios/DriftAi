@@ -10,13 +10,14 @@ import { ConstraintLedger } from './context.ts'
 import { cloudAliasOn, cloudTurnProvider, localProvider, onCloudChange, picturesOn } from './shared.ts'
 import { makePictures, cachedPictures } from './images.ts'
 import { renderSite } from './site/renderer.ts'
-import type { SiteDocument } from './site/document.ts'
+import type { Question, SiteDocument } from './site/document.ts'
 import { runBuilderTurn } from './site/builder.ts'
 import { MemoryStore, randomId } from './storage.ts'
 
 export type AiTurn =
   | { kind: 'site'; html: string; name: string; reply: string; engine: string }
   | { kind: 'message'; reply: string }
+  | { kind: 'questions'; reply: string; questions: Question[] }
   | { kind: 'failed'; reply: string }
 
 const store = new MemoryStore()
@@ -27,6 +28,8 @@ let history: Array<{ role: 'user' | 'assistant'; text: string }> = []
 
 let cloudExhausted = false
 let lastDoc: SiteDocument | null = null
+// Drift asked questions before the first draft: the next message answers them, in the same project.
+let awaitingAnswers = false
 
 export function aiReady(): boolean {
   return (cloudAliasOn() !== null && !cloudExhausted) || localProvider().readyModelId !== null
@@ -53,7 +56,7 @@ export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean):
   const alias = cloudExhausted ? null : cloudAliasOn()
   const useCloud = alias !== null
   if (!useCloud && !local.readyModelId) return { kind: 'failed', reply: cloudExhausted ? 'Today’s free Drift Cloud AI is used up. Turn on the on-device AI to keep going.' : 'Turn on Drift AI first.' }
-  if (fresh || !projectId) {
+  if ((fresh && !awaitingAnswers) || !projectId) {
     projectId = (await store.createProject(scope, text.slice(0, 60))).id
     ledger = new ConstraintLedger()
     history = []
@@ -71,6 +74,7 @@ export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean):
   }
   switch (out.kind) {
     case 'committed': {
+      awaitingAnswers = false
       const extra = out.assumptions.length ? ` Please check: ${out.assumptions.join(' · ')}` : ''
       const reply = `${out.reply}${extra}`
       remember(reply)
@@ -84,13 +88,23 @@ export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean):
       remember(out.reply)
       return { kind: 'message', reply: out.reply }
     case 'clarify':
+      if (out.questions?.length) {
+        awaitingAnswers = true
+        remember(`${out.question}\n${out.questions.map(q => `- ${q.ask}`).join('\n')}`)
+        return { kind: 'questions', reply: out.question, questions: out.questions }
+      }
       remember(out.question)
       return { kind: 'message', reply: out.question }
     case 'unsupported':
       remember(out.reason)
       return { kind: 'message', reply: `That’s outside what a static draft can do: ${out.reason}` }
     case 'failed':
-      return { kind: 'failed', reply: out.code === 'canceled' ? 'Stopped. No changes applied.' : `${out.message} Nothing was changed.` }
+      if (out.code === 'canceled') return { kind: 'failed', reply: 'Stopped. No changes applied.' }
+      // Say what tripped the check when it's a made-up detail, so the person knows what to add.
+      if (out.code === 'rejected' && out.issues?.some(i => i.startsWith('invented'))) {
+        return { kind: 'failed', reply: 'The draft added a price, phone number, email or address you didn’t give, so Drift kept it off your site. Type the real one if you want it shown, or send your message again.' }
+      }
+      return { kind: 'failed', reply: /nothing was changed/i.test(out.message) ? out.message : `${out.message} Nothing was changed.` }
   }
 }
 

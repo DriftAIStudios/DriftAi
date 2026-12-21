@@ -132,7 +132,7 @@ export async function handleGeminiChat(request, env, deps = {}) {
     const detail = data && data.error && typeof data.error.message === 'string' ? data.error.message : ''
     if (res.status === 401 || res.status === 403 || res.status === 404 || /API_KEY|PERMISSION_DENIED|NOT_FOUND/.test(status) || /API key/i.test(detail)) return json(503, { ok: false, error: 'not_configured', message: 'Drift Cloud AI isn’t set up correctly. Use the on-device model.' })
     if (res.status === 413 || /token count|too long|exceeds/i.test(detail)) return json(413, { ok: false, error: 'too_large', message: 'Shorten the request.' })
-    return json(502, { ok: false, error: 'upstream', message: 'Drift Cloud AI failed. Nothing was retried.' })
+    return json(502, { ok: false, error: 'upstream', provider: 'google', upstreamStatus: res.status, upstreamCode: String(status || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40), message: 'Drift Cloud AI failed. Nothing was retried.' })
   }
   const cand = data && Array.isArray(data.candidates) ? data.candidates[0] : null
   const parts = cand && cand.content && Array.isArray(cand.content.parts) ? cand.content.parts : []

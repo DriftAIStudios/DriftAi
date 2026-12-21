@@ -5,6 +5,7 @@
  * carries its own CSP (the script is allowed by hash only), has no forms, no remote anything.
  */
 import { LIMITS } from '../contracts.ts'
+import { PRICE_RE } from '../context.ts'
 import type { Item, Section, SiteDocument, Theme } from './document.ts'
 import { ILLUSTRATIONS, illustrationSvg, type Illustration } from './illustrations.ts'
 
@@ -122,13 +123,33 @@ export function imageSlots(doc: SiteDocument, max = 5): Array<{ key: string; pro
   return out.slice(0, max)
 }
 
+/** The hero's picture when there is no photo: a card listing what the business offers (with the
+ *  prices the person gave), so the first screen shows the real offer instead of clip art. */
+function heroPanel(doc: SiteDocument): string {
+  const offer = doc.page.sections.find(x => (x.kind === 'pricing' || x.kind === 'services') && (x.items ?? []).some(it => it.price)) ?? doc.page.sections.find(x => x.kind === 'services' && (x.items ?? []).length >= 2)
+  const items = (offer?.items ?? []).slice(0, 4)
+  if (items.length < 2) return ''
+  const art = doc.page.sections[0].art ?? guessArt(`${doc.name} ${doc.purpose}`)
+  const rows = items.map(it => `<li><span>${escapeHtml(it.title)}</span>${it.price ? `<b>${escapeHtml(it.price)}</b>` : ''}</li>`).join('')
+  const chips = (doc.highlights ?? []).slice(0, 2).map(h => `<span>${escapeHtml(h)}</span>`).join('')
+  return `<div class="panel" role="img" aria-label="${escapeHtml(`${offer!.heading}: ${items.map(it => it.title + (it.price ? ` ${it.price}` : '')).join(', ')}`)}"><div class="panel-top">${art ? `<span class="panel-ico">${illo(art, doc.name)}</span>` : ''}<p>${escapeHtml(offer!.heading)}</p></div><ul aria-hidden="true">${rows}</ul>${chips ? `<div class="panel-chips" aria-hidden="true">${chips}</div>` : ''}</div>`
+}
+
 function blobArt(kind: 'abstract' | 'geometry', seed: string): string {
   const n = hashNum(seed)
   return `<div class="blob blob-${kind} v${n % 3}" aria-hidden="true"><span></span><span></span><span></span></div>`
 }
 
+let LINK_TARGETS: ReadonlyMap<string, { index: number; kind: Section['kind'] }> = new Map()
+/** A section's link, when it helps: the hero and the closing call to action always; any other
+ *  section only when it jumps somewhere useful (contact, pricing, booking), not just to the next section. */
 function linkHtml(s: Section, cls: string): string {
   if (!s.link) return ''
+  if (s.kind !== 'hero' && s.kind !== 'cta') {
+    const here = LINK_TARGETS.get(s.id)
+    const there = LINK_TARGETS.get(s.link.targetId)
+    if (!here || !there || there.index === here.index + 1 || !['contact', 'pricing', 'cta'].includes(there.kind)) return ''
+  }
   return `<a class="${cls}" href="#${safeId(s.link.targetId)}">${escapeHtml(s.link.label)}</a>`
 }
 
@@ -147,13 +168,18 @@ function priceHtml(it: Item): string {
 function cardsHtml(items: Item[], seed: string, withArt: boolean): string {
   // All cards get a picture or none do, so the row stays even.
   if (!withArt && items.every((_, n) => IMAGES.has(`${seed}/${n}`))) withArt = true
-  return `<ul class="cards" role="list">${items
+  return `<ul class="cards n-${Math.min(items.length, 8)}" role="list">${items
     .map((it, n) => {
       const art = withArt ? (it.art ?? guessArt(`${it.title} ${it.body}`)) : null
       const photo = photoTag(`${seed}/${n}`, it.photo ?? it.title)
-      const pic = photo || art ? `<div class="pic${photo ? ' is-photo' : ''}">${photo ?? illo(art!, `${seed}-${n}`)}${it.tag ? `<span class="tag">${escapeHtml(it.tag)}</span>` : ''}</div>` : ''
-      const tagInline = !pic && it.tag ? `<span class="tag inline">${escapeHtml(it.tag)}</span>` : ''
-      return `<li class="card${pic ? ' has-pic' : ''}">${pic}<div class="card-b">${tagInline}<h3>${escapeHtml(it.title)}</h3>${paragraphs(it.body)}${priceHtml(it)}</div></li>`
+      // A tag that is (or repeats) a price would show the price twice on the card.
+      const tag = it.tag && !PRICE_RE.test(it.tag) && it.tag !== it.price ? it.tag : undefined
+      // A real photo gets the full picture panel; without one, a small icon beside the title
+      // reads as design rather than a big piece of clip art.
+      const pic = photo ? `<div class="pic is-photo">${photo}${tag ? `<span class="tag">${escapeHtml(tag)}</span>` : ''}</div>` : ''
+      const icon = !photo && art ? `<span class="card-ico" aria-hidden="true">${illo(art, `${seed}-${n}`)}</span>` : ''
+      const tagInline = !pic && tag ? `<span class="tag inline">${escapeHtml(tag)}</span>` : ''
+      return `<li class="card${pic ? ' has-pic' : ''}">${pic}<div class="card-b">${icon || tagInline ? `<div class="card-top">${icon}${tagInline}</div>` : ''}<h3>${escapeHtml(it.title)}</h3>${paragraphs(it.body)}${priceHtml(it)}</div></li>`
     })
     .join('')}</ul>`
 }
@@ -188,8 +214,9 @@ function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: 
   switch (s.kind) {
     case 'hero': {
       const art = s.art ?? fallbackArt
-      const pv = visual(s.id, s.photo ?? s.heading, art, s.id)
-      const visualHtml = pv ? `<div class="hero-art${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</div>` : s.artwork && s.artwork !== 'none' ? `<div class="hero-art">${blobArt(s.artwork, s.id)}</div>` : ''
+      const panel = IMAGES.has(s.id) ? '' : heroPanel(doc)
+      const pv = panel || visual(s.id, s.photo ?? s.heading, art, s.id)
+      const visualHtml = panel ? `<div class="hero-art is-panel">${panel}</div>` : pv ? `<div class="hero-art${pv.startsWith('<img') ? ' is-photo' : ''}">${pv}</div>` : s.artwork && s.artwork !== 'none' ? `<div class="hero-art">${blobArt(s.artwork, s.id)}</div>` : ''
       const visual_ = visualHtml
       const next = doc.page.sections[1]
       const second = next && (!s.link || s.link.targetId !== next.id) ? `<a class="textlink" href="#${safeId(next.id)}">${escapeHtml(shortLabel(next.eyebrow && next.eyebrow.length <= 24 ? next.eyebrow : next.heading))} →</a>` : ''
@@ -230,8 +257,7 @@ function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: 
       return `${open('gallery')}<div class="sec-head">${eb}${heading}${body}</div><div class="tiles">${tiles}</div>${close}`
     }
     case 'cta': {
-      const art = s.art ?? null
-      return `<section id="${id}" class="sec cta ${layout}" aria-labelledby="${id}-title"><div class="w"><div class="cta-box">${art ? `<div class="cta-art">${illo(art, s.id)}</div>` : ''}<div>${eyebrow(s)}${heading}${body}</div>${linkHtml(s, 'btn light')}</div></div></section>`
+      return `<section id="${id}" class="sec cta ${layout}" aria-labelledby="${id}-title"><div class="w"><div class="cta-box"><div>${eyebrow(s)}${heading}${body}</div>${linkHtml(s, 'btn light')}</div></div></section>`
     }
     case 'contact':
       return `${open('contact')}<div class="contact-card">${eb}${heading}<div class="prose">${body}</div></div>${close}`
@@ -240,7 +266,7 @@ function sectionHtml(s: Section, index: number, doc: SiteDocument, fallbackArt: 
 
 function css(t: Theme): string {
   const p = PALETTE[t.palette]
-  const pad = t.density === 'airy' ? 'clamp(64px, 9vw, 120px)' : 'clamp(44px, 6vw, 72px)'
+  const pad = t.density === 'airy' ? 'clamp(56px, 7vw, 96px)' : 'clamp(44px, 5.5vw, 68px)'
   const radius = t.corners === 'soft' ? '22px' : '4px'
   const font = t.display === 'serif'
     ? `ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, Cambria, "Times New Roman", serif`
@@ -279,9 +305,23 @@ nav.main ul{display:flex;gap:4px 22px;list-style:none;margin:0;padding:0}nav.mai
 .shot{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:clamp(14px,3vw,30px);box-shadow:0 24px 50px -32px color-mix(in srgb,var(--ink) 40%,transparent);transform:rotate(-1.2deg);transition:transform .3s var(--ease)}.flip .shot{transform:rotate(1.2deg)}
 .text.l-centered .prose-wrap{text-align:center}.text.l-centered p{margin-left:auto;margin-right:auto}.text.l-editorial .prose-wrap>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:44px}.text.l-editorial .t-head{grid-row:span 2;align-self:start;position:sticky;top:96px}.text.l-editorial .prose p:first-child,.text.l-centered .prose p:first-child{font:400 clamp(20px,2.2vw,27px)/1.45 var(--display);color:var(--ink);letter-spacing:-.01em}.prose p{color:var(--muted)}.text.l-centered .kicker{justify-content:center}
 .cards{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:22px}
+.cards.n-1{grid-template-columns:minmax(0,560px)}.cards.n-2,.cards.n-4{grid-template-columns:repeat(2,minmax(0,1fr))}.cards.n-3,.cards.n-5,.cards.n-6{grid-template-columns:repeat(3,minmax(0,1fr))}.cards.n-7,.cards.n-8{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (min-width:1180px){.cards.n-4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (max-width:980px){.cards.n-3,.cards.n-5,.cards.n-6,.cards.n-7,.cards.n-8{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.cards[class]{grid-template-columns:1fr}}
+.cards+.btn,.cards+.textlink{margin-top:26px}
+.card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.card-top .tag.inline{margin:0}.card-ico{width:52px;height:52px;flex:none;border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--a3) 45%,var(--surface));display:grid;place-items:center}.card-ico .illo{width:130%;max-width:none;filter:none}
+.hero-art.is-panel{max-width:440px;width:100%}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:calc(var(--r)*1.3);padding:22px 24px 24px;box-shadow:0 30px 60px -34px color-mix(in srgb,var(--ink) 45%,transparent);transform:rotate(-1.2deg)}
+.panel-top{display:flex;align-items:center;gap:12px;margin-bottom:14px}.panel-top p{margin:0;font:600 13px/1.2 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.panel-ico{width:56px;flex:none;border-radius:14px;overflow:hidden;background:color-mix(in srgb,var(--a3) 45%,var(--surface))}.panel-ico .illo{filter:none}
+.panel ul{list-style:none;margin:0;padding:0}.panel li{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:13px 0;border-top:1px solid var(--line);font:600 17px/1.3 var(--display);color:var(--ink)}
+.panel li b{font:700 20px/1 var(--display);color:var(--accent);white-space:nowrap}
+.panel-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.panel-chips span{font:600 12.5px/1 var(--body);padding:8px 11px;border-radius:999px;background:color-mix(in srgb,var(--accent) 14%,var(--surface));color:var(--ink)}
+@media (prefers-reduced-motion:reduce){.panel{transform:none}}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;display:flex;flex-direction:column;transition:transform .22s var(--ease)}
 .card:not(.has-pic){border-top:5px solid var(--accent)}
-.pic{position:relative;background:color-mix(in srgb,var(--a3) 45%,var(--surface));padding:18px 26px 6px}.tag{position:absolute;left:14px;top:14px;background:var(--surface);color:var(--ink);font:600 13px/1 var(--body);padding:8px 12px;border-radius:999px;border:1px solid var(--line)}.tag.inline{position:static;display:inline-block;margin-bottom:12px}
+.pic{position:relative;background:color-mix(in srgb,var(--a3) 45%,var(--surface));padding:18px 26px 6px}.tag{position:absolute;left:14px;top:14px;background:var(--surface);color:var(--ink);font:600 13px/1 var(--body);padding:8px 12px;border-radius:999px;border:1px solid var(--line)}.tag.inline{position:static;display:inline-block;align-self:flex-start;margin-bottom:12px}
 .card-b{padding:22px 24px 24px;display:flex;flex-direction:column;flex:1}.card-b p{color:var(--muted)}
 .price{margin-top:auto;padding-top:10px;color:var(--ink)!important}.price b{font:700 30px/1 var(--display)}.price small{color:var(--muted);font-size:15px}
 .rows{list-style:none;margin:0;padding:0}.rows li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:28px;padding:24px 0;border-top:1px solid var(--line)}.rows p{color:var(--muted)}
@@ -314,6 +354,7 @@ function brandMark(doc: SiteDocument, art: Illustration | null): string {
 export function renderSite(doc: SiteDocument, images: SiteImages = new Map()): string {
   IMAGES = images
   const sections = doc.page.sections
+  LINK_TARGETS = new Map(sections.map((x, index) => [x.id, { index, kind: x.kind }]))
   const hero = sections[0]
   const fallbackArt = hero?.art ?? guessArt(`${doc.name} ${doc.purpose} ${doc.page.title}`)
   const short = (t: string) => escapeHtml(shortLabel(t))

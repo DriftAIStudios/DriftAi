@@ -15,7 +15,27 @@ const AI_ENABLED = import.meta.env.VITE_DRIFT_INTELLIGENCE_ENABLED === 'true'
 const loadBridge = AI_ENABLED ? () => import('./intelligence/templateBridge') : null
 const TemplateAiPanel = AI_ENABLED ? lazy(() => import('./intelligence/ui/TemplateAiPanel')) : null
 
-type Line={key:number,user:boolean,text:string,version?:number}
+type Question={ask:string,options:string[]}
+type Line={key:number,user:boolean,text:string,version?:number,questions?:Question[]}
+const SKIP='Just build it with what I gave you.'
+/** Drift's questions before the first draft: tap answers (several allowed), or type one. */
+function Questions({questions,active,send}:{questions:Question[],active:boolean,send:(text:string)=>void}){
+  const [picked,setPicked]=useState<string[][]>(()=>questions.map(()=>[]))
+  const [typed,setTyped]=useState<string[]>(()=>questions.map(()=>''))
+  const toggle=(q:number,o:string)=>setPicked(p=>p.map((a,i)=>i!==q?a:a.includes(o)?a.filter(x=>x!==o):[...a,o]))
+  const answers=questions.map((q,i)=>[...picked[i],typed[i].trim()].filter(Boolean)).map((a,i)=>a.length?`- ${questions[i].ask} ${a.join(', ')}`:'').filter(Boolean)
+  return <div className="talk-questions">
+    {questions.map((q,i)=><fieldset key={i} disabled={!active}>
+      <legend>{q.ask}</legend>
+      <div className="talk-chips">{q.options.map(o=><button type="button" key={o} aria-pressed={picked[i].includes(o)} onClick={()=>toggle(i,o)}>{picked[i].includes(o)&&<Check size={13}/>}{o}</button>)}</div>
+      <input aria-label={`Your own answer: ${q.ask}`} placeholder="Or type your own" value={typed[i]} maxLength={160} onChange={e=>{const v=e.target.value;setTyped(t=>t.map((x,j)=>j===i?v:x))}}/>
+    </fieldset>)}
+    {active&&<div className="talk-q-actions">
+      <button type="button" className="talk-q-build" onClick={()=>send(answers.length?`My answers:\n${answers.join('\n')}\nNow build the site.`:SKIP)}>{answers.length?'Build my site':'Build with what I said'}</button>
+      {answers.length>0&&<button type="button" className="talk-q-skip" onClick={()=>send(SKIP)}>Skip questions</button>}
+    </div>}
+  </div>
+}
 type Revision={page?:Page,id:number,anchor:string,ai?:{html:string,name:string,engine?:string}}
 const nameOf=(r?:Revision)=>r?.ai?.name||r?.page?.copy.name||'website'
 // Only built-in fragments can scroll a preview. No user text goes into a URL.
@@ -35,8 +55,8 @@ const empty:Timeline={pages:[],index:-1}
 const units=['Coffee shop','Ceramics','Photography']
 
 
-function Composer({busy,send,stop,initial=false,current}:{
-  busy:boolean,send:(text:string,field?:Field)=>void,stop:()=>void,initial?:boolean,current?:Revision
+function Composer({busy,send,stop,initial=false,current,engine}:{
+  busy:boolean,send:(text:string,field?:Field)=>void,stop:()=>void,initial?:boolean,current?:Revision,engine?:string
 }){
   const [draft,write]=useState('')
   const [edit,setEdit]=useState<{field:Field,version:number,value:string}>()
@@ -89,7 +109,7 @@ function Composer({busy,send,stop,initial=false,current}:{
         }}>
           <option value="">Choose text to replace</option>
           {fields.map(([key,name])=><option key={key} value={name}>{name}</option>)}
-        </select></label>:<span>Local templates</span>}
+        </select></label>:<span>{engine??'Local templates'}</span>}
       {text.length>=max-30&&<span className="talk-count" role="status">{text.length>max?(text.length-max)+' over':max-text.length+' left'}</span>}
       {busy?<button type="button" className="talk-send" aria-label="Stop preview" title="Stop preview" onClick={stop}><Square size={16}/></button>:
         <button type="button" className="talk-send" aria-label={initial?'Send website request':'Send message'} disabled={invalid} onClick={post}><ArrowUp size={21}/></button>}
@@ -184,8 +204,8 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
     if(u&&pool.current.delete(u))URL.revokeObjectURL(u)
   }
   useEffect(()=>()=>{for(const u of pool.current)release(u)},[])
-  function say(text:string,user=false,version?:number){
-    const line={key:++messages.current,user,text,version}
+  function say(text:string,user=false,version?:number,questions?:Question[]){
+    const line={key:++messages.current,user,text,version,questions}
     log(prev=>[...prev.slice(-39),line])
   }
   function focusChat(){
@@ -269,7 +289,8 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
           const more=[...pages,{ai:{html:pics.html,name:pics.name,engine:'Drift Cloud AI + free image AI'},id:++versions.current,anchor:''}].slice(-16)
           render({history:{pages:more,index:more.length-1},reply:pics.reply})
         }else if(pics&&pics.reply)say(pics.reply)
-      }else say(r.reply)
+      }else if(r.kind==='questions')say(r.reply,false,undefined,r.questions)
+      else say(r.reply)
     }catch{say('Drift AI stopped unexpectedly. Nothing was changed.')}
     finally{aiCtrl.current=null;setAiBusy(false);setAiOn(bridge.aiReady());setAiCloud(bridge.aiEngine()==='cloud')}
   }
@@ -337,6 +358,7 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
             const index=l.version?history.pages.findIndex(v=>v.id===l.version):-1
             return <div className={l.user?'talk-me':'talk-drift'} key={l.key}>
               {!l.user&&<DriftLogo size={21} showWordmark={false}/>}<div><span className="sr-only">{l.user?'You':'Drift'} · </span>{l.text}
+                {l.questions&&<Questions questions={l.questions} active={l.key===latest?.key&&!busy} send={t=>send(t)}/>}
                 {index>=0&&<button className="talk-restore" disabled={!!job} onClick={()=>selectRevision(index)}>
                   {index===history.index?<Check size={14}/>:<Eye size={14}/>}
                   {index===history.index?'Preview':'View'} v{l.version} · {nameOf(history.pages[index])}
@@ -346,7 +368,7 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
         </div>
         {retry&&<button className="talk-retry" onClick={()=>render(retry)}>Try again</button>}
         {job&&<p role="status" className="talk-working">Preparing your preview…</p>}
-        {aiBusy&&<p role="status" className="talk-working">Writing your site on this device… this can take a minute.</p>}
+        {aiBusy&&<p role="status" className="talk-working">{aiCloud?'Writing your site…':'Writing your site on this device… this can take a minute.'}</p>}
       </div>
       {hasPreview&&<Preview url={url} current={current} upcoming={job?.history.pages[job.history.index]} pending={pending} busy={!!job} loaded={()=>commit(pending)} failed={()=>abort(true)} stop={()=>abort()}
         large={view==='large'} toggle={()=>show(view==='large'?'preview':'large')}/>}
@@ -354,7 +376,7 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
         {view==='preview'&&latest&&!latest.user&&<button className="talk-latest" aria-live="polite" onClick={()=>switchView('chat')}><DriftLogo showWordmark={false} size={18}/><span>{latest.text}</span></button>}
         {current?.page&&!busy&&!retry&&history.pages.length===1&&<div className="talk-hints"><button onClick={()=>send(current.page!.shade==='dark'?'Make it light':'Make it dark')}>{current.page.shade==='dark'?'Make it light':'Make it dark'}</button><button onClick={()=>send('What are the colors?')}>Show colors</button></div>}
         {TemplateAiPanel&&aiPanel&&!aiOn&&<Suspense fallback={null}><TemplateAiPanel/></Suspense>}
-        <Composer current={current} busy={busy} send={send} stop={stopAll}/>
+        <Composer current={current} busy={busy} send={send} stop={stopAll} engine={aiOn?(aiCloud?'Drift Cloud AI':'On-device AI'):undefined}/>
         <p id="talk-disclosure">{aiNote?aiNote:aiOn?(aiCloud?'Drift Cloud AI · Messages go to the cloud model · Export before leaving':'On-device AI · Nothing leaves this device · Export before leaving'):'Local templates · No AI or publishing · Export before leaving'}
           {TemplateAiPanel&&!aiOn&&!aiPanel&&<> · <button type="button" className="drift-ai-link" onClick={()=>setAiPanel(true)}>Use free Drift AI</button></>}</p>
       </footer>

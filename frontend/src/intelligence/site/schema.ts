@@ -5,7 +5,7 @@
  * every field, section-specific rules, ids, links and data constraints afterwards.
  */
 import { LIMITS } from '../contracts.ts'
-import { CORNERS, DENSITIES, DISPLAYS, EXTRA_LIMITS, ILLUSTRATIONS, KIND_RULES, PALETTES, SECTION_KINDS } from './document.ts'
+import { CORNERS, DENSITIES, DISPLAYS, EXTRA_LIMITS, ILLUSTRATIONS, KIND_RULES, PALETTES, QUESTION_LIMITS, SECTION_KINDS } from './document.ts'
 
 const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max })
 const id = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,31}$' }
@@ -121,7 +121,7 @@ const turnKinds = (sectionSchema: unknown) => ({
   create: { type: 'object', properties: { kind: { const: 'create' }, document: documentWith(sectionSchema), assumptions }, required: ['kind', 'document', 'assumptions'], additionalProperties: false },
   edit: { type: 'object', properties: { kind: { const: 'edit' }, operations: { type: 'array', minItems: 1, maxItems: LIMITS.maxEdits, items: editWith(sectionSchema) }, assumptions }, required: ['kind', 'operations', 'assumptions'], additionalProperties: false },
   answer: { type: 'object', properties: { kind: { const: 'answer' }, reply: text(LIMITS.maxReply), evidenceNodeIds: { type: 'array', maxItems: 12, items: id } }, required: ['kind', 'reply', 'evidenceNodeIds'], additionalProperties: false },
-  clarify: { type: 'object', properties: { kind: { const: 'clarify' }, question: text(LIMITS.maxQuestion) }, required: ['kind', 'question'], additionalProperties: false },
+  clarify: { type: 'object', properties: { kind: { const: 'clarify' }, question: text(LIMITS.maxQuestion), questions: { type: 'array', minItems: 1, maxItems: QUESTION_LIMITS.count, items: { type: 'object', properties: { ask: text(QUESTION_LIMITS.ask), options: { type: 'array', maxItems: QUESTION_LIMITS.options, items: text(QUESTION_LIMITS.option) } }, required: ['ask', 'options'], additionalProperties: false } } }, required: ['kind', 'question'], additionalProperties: false },
   unsupported: { type: 'object', properties: { kind: { const: 'unsupported' }, reason: text(LIMITS.maxReply) }, required: ['kind', 'reason'], additionalProperties: false },
 })
 
