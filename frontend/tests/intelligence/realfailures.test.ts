@@ -107,3 +107,29 @@ test('edit-mode grammar is no larger than the create grammar that worked on the 
   const insert = edit.properties.operations.items.anyOf[2].properties.section
   assert.ok(insert.properties.kind.enum.includes('cta') && insert.properties.kind.enum.includes('hero'))
 })
+
+// Real GPU replies to "Only change the headline to something warmer" (smoke test 2026-12-20).
+test('an extra field on a change is dropped, and said so in the assumptions', () => {
+  const turn = JSON.parse('{"kind":"edit","operations":[{"op":"replaceText","targetId":"hero","field":"heading","value":"Ledger Lane is your trusted advisor.","layout":"centered"}],"assumptions":[]}')
+  const notes = normalizeTurnShape(turn)
+  const r = parseBuilderTurn(turn)
+  assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))
+  assert.deepEqual(turn.operations[0], { op: 'replaceText', targetId: 'hero', field: 'heading', value: 'Ledger Lane is your trusted advisor.' })
+  assert.ok(notes.some(n => /Ignored "layout" on a replaceText change/.test(n)))
+})
+
+test('a single change sent without its wrapper is wrapped as an edit', () => {
+  const turn = JSON.parse('{"op":"replaceText","targetId":"hero","field":"heading","value":"Ledger Lane: Trusted Advice for Small Businesses"}')
+  normalizeTurnShape(turn)
+  const r = parseBuilderTurn(turn)
+  assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))
+  assert.ok(r.ok && r.turn.kind === 'edit' && r.turn.operations.length === 1)
+})
+
+test('wrapping and tidying never let a bad change through', () => {
+  for (const raw of ['{"op":"deleteEverything","targetId":"hero"}', '{"op":"replaceText","targetId":"hero","field":"price","value":"x"}', '{"kind":"edit","operations":[{"op":"removeSection"}],"assumptions":[]}']) {
+    const turn = JSON.parse(raw)
+    normalizeTurnShape(turn)
+    assert.equal(parseBuilderTurn(turn).ok, false, raw)
+  }
+})

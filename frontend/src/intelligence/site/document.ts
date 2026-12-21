@@ -401,6 +401,15 @@ export type TurnResult = { ok: true; turn: BuilderTurn } | { ok: false; issues: 
  * section, and moves the hero to the top. Everything left still goes through every strict check.
  * Returns the notes of what it changed (shown to the user as assumptions).
  */
+/** The fields each edit operation may carry (matches parseOperation below). */
+const OP_FIELDS = {
+  replaceText: ['op', 'targetId', 'field', 'value'],
+  setTheme: ['op', 'theme'],
+  insertSection: ['op', 'afterId', 'section'],
+  moveSection: ['op', 'targetId', 'afterId'],
+  removeSection: ['op', 'targetId'],
+} as const satisfies Record<Edit['op'], readonly string[]>
+
 export function normalizeTurnShape(v: unknown): string[] {
   const notes: string[] = []
   if (!isObj(v)) return notes
@@ -429,6 +438,13 @@ export function normalizeTurnShape(v: unknown): string[] {
     if (rule.items && rule.items[0] > 0 && (!Array.isArray(sec.items) || sec.items.length < rule.items[0])) return 'drop'
     if (rule.body === 'required' && (typeof sec.body !== 'string' || !sec.body.trim())) return 'drop'
     return 'keep'
+  }
+  // A small model sometimes sends a single change, or a list of changes, without the
+  // {"kind":"edit",...} wrapper around it (seen on a real GPU). Wrap it; it is checked as usual.
+  if (!('kind' in v) && typeof v.op === 'string' && v.op in OP_FIELDS) {
+    const op = { ...v }
+    for (const k of Object.keys(v)) delete v[k]
+    Object.assign(v, { kind: 'edit', operations: [op], assumptions: [] })
   }
   const page = isObj(v.document) && isObj(v.document.page) ? v.document.page : null
   if (v.kind === 'create' && isObj(v.document) && Array.isArray(v.document.highlights)) {
@@ -482,7 +498,16 @@ export function normalizeTurnShape(v: unknown): string[] {
     page.sections = secs
   }
   if (v.kind === 'edit' && Array.isArray(v.operations)) {
-    for (const op of v.operations) if (isObj(op) && op.op === 'insertSection' && isObj(op.section)) fixSection(op.section)
+    for (const op of v.operations) {
+      if (!isObj(op) || typeof op.op !== 'string' || !(op.op in OP_FIELDS)) continue
+      // Extra fields on a change (e.g. "layout" on a text change) do nothing: drop them, and say so.
+      const allowed: readonly string[] = OP_FIELDS[op.op as keyof typeof OP_FIELDS]
+      const extra = Object.keys(op).filter(k => !allowed.includes(k))
+      for (const k of extra) delete op[k]
+      if (extra.length) notes.push(`Ignored ${extra.map(k => `"${k}"`).join(', ')} on a ${op.op} change (it has no effect there).`)
+      if (op.op === 'insertSection' && isObj(op.section)) fixSection(op.section)
+    }
+    if (!Array.isArray(v.assumptions)) v.assumptions = []
   }
   return notes
 }
