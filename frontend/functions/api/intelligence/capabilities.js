@@ -2,10 +2,10 @@
 import { capabilities, json } from '../../../server/intelligence/freeChat.js'
 import { freeCloudDeps } from '../../../server/intelligence/freeCloudDeps.js'
 import { imageCapabilities } from '../../../server/intelligence/freeImage.js'
-import { groqCapabilities } from '../../../server/intelligence/groqFree.js'
+import { cloudChainCapabilities, cloudChainSelected } from '../../../server/intelligence/cloudChain.js'
 
 export const onRequestGet = ({ env }) => {
-  const base = env && env.DRIFT_CLOUD_PROVIDER === 'groq' ? groqCapabilities(env) : capabilities(env, freeCloudDeps(env))
+  const base = cloudChainSelected(env) ? cloudChainCapabilities(env) : capabilities(env, freeCloudDeps(env))
   return json(200, { ...base, freeImages: imageCapabilities(env) })
 }
 export const onRequest = () => json(405, { ok: false, error: 'method_not_allowed' })

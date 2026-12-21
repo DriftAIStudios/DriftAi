@@ -105,7 +105,7 @@ test('cache counter counts per id', async () => {
 test('browser: capabilities → status; per-turn approval sends only the visible text', async () => {
   const caps = groqCapabilities(env)
   const status = await fetchCloudStatus((async () => new Response(JSON.stringify(caps), { status: 200 })) as unknown as typeof fetch)
-  assert.deepEqual(status, { ready: true, modelAlias: 'gpt-oss-120b', provider: 'groq' })
+  assert.deepEqual(status, { ready: true, modelAlias: 'gpt-oss-120b', provider: 'groq', fallback: null })
   const calls: Array<Record<string, unknown>> = []
   const fake = (async (_u: string, init: RequestInit) => (calls.push(JSON.parse(String(init.body))), new Response(JSON.stringify({ ok: true, text: '{}' }), { status: 200 }))) as unknown as typeof fetch
   const p = new CloudProvider({ enabled: true, localAi: true, freeCloudDisplay: true }, fake)

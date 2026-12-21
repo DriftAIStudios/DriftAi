@@ -21,9 +21,13 @@ const FORBIDDEN = [
 ]
 // The ONE reviewed free-plan cloud adapter. It may name the Groq endpoint, its key binding and the
 // gpt-oss model id; every other rule still applies to it, and nothing else may name them.
-const FREE_PLAN_ADAPTER = 'server/intelligence/groqFree.js'
-const ADAPTER_ALLOWED = new Set(['OpenAI', 'hosted inference provider', 'API key or token use'])
-const ADAPTER_MUST = [/DRIFT_GROQ_NO_CARD_CONFIRMED/, /status === 429/, /GROQ_FREE_KEY/]
+// The only files allowed to call a hosted model, each on a FREE plan that can't bill: each must
+// check its owner's no-billing attestation, treat 429 as "free allowance used up", read its key
+// from a server secret, and talk to exactly its own host.
+const FREE_PLAN_ADAPTERS = {
+  'server/intelligence/groqFree.js': { allowed: ['OpenAI', 'hosted inference provider', 'API key or token use'], must: [/DRIFT_GROQ_NO_CARD_CONFIRMED/, /status === 429/, /GROQ_FREE_KEY/], hosts: ['https://api.groq.com', 'https://drift-cloud-limit.invalid'] },
+  'server/intelligence/geminiFree.js': { allowed: ['Gemini', 'API key or token use'], must: [/DRIFT_GEMINI_NO_BILLING_CONFIRMED/, /status === 429/, /GEMINI_FREE_KEY/], hosts: ['https://generativelanguage.googleapis.com'] },
+}
 const PAID_PACKAGES = /^(openai|@anthropic-ai\/.*|@google\/generative-ai|@google\/genai|ai|@ai-sdk\/.*|groq-sdk|cohere-ai|@mistralai\/.*|replicate|together-ai)$/
 
 const problems = []
@@ -40,12 +44,12 @@ function walk(dir) {
     else if (/\.(ts|tsx|js|mjs)$/.test(name)) {
       const text = readFileSync(p, 'utf8')
       const rel = relative(root, p).split('\\').join('/')
-      const adapter = rel === FREE_PLAN_ADAPTER
-      for (const [re, label] of FORBIDDEN) if (re.test(text) && !(adapter && ADAPTER_ALLOWED.has(label))) problems.push(`${rel}: ${label}`)
+      const adapter = FREE_PLAN_ADAPTERS[rel]
+      for (const [re, label] of FORBIDDEN) if (re.test(text) && !(adapter && adapter.allowed.includes(label))) problems.push(`${rel}: ${label}`)
       if (adapter) {
-        for (const re of ADAPTER_MUST) if (!re.test(text)) problems.push(`${rel}: free-plan safeguard missing (${re})`)
+        for (const re of adapter.must) if (!re.test(text)) problems.push(`${rel}: free-plan safeguard missing (${re})`)
         const hosts = text.match(/https:\/\/[a-z0-9.-]+/gi) ?? []
-        for (const h of hosts) if (h !== 'https://api.groq.com' && h !== 'https://drift-cloud-limit.invalid') problems.push(`${rel}: unexpected host ${h}`)
+        for (const h of hosts) if (!adapter.hosts.includes(h)) problems.push(`${rel}: unexpected host ${h}`)
       }
     }
   }

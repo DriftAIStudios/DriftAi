@@ -27,18 +27,20 @@ export interface CloudStatus {
   ready: boolean
   modelAlias: string | null
   /** Which company runs the model, so the chat can say where messages go. */
-  provider?: 'groq' | 'cloudflare' | null
+  provider?: 'groq' | 'google' | 'cloudflare' | null
+  /** A second free cloud AI tried when the first is busy (Google's free tier). */
+  fallback?: 'google' | null
 }
 
 /** Asks the server whether the free cloud route is configured. Any failure means "not ready". */
 export async function fetchCloudStatus(fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<CloudStatus> {
   try {
     const res = await fetchImpl('/api/intelligence/capabilities', { credentials: 'same-origin' })
-    const data = (await res.json()) as { freeCloud?: { ready?: unknown; modelAlias?: unknown; provider?: unknown } }
+    const data = (await res.json()) as { freeCloud?: { ready?: unknown; modelAlias?: unknown; provider?: unknown; fallback?: unknown } }
     const ready = res.ok && data.freeCloud?.ready === true && typeof data.freeCloud.modelAlias === 'string'
-    return { ready, modelAlias: ready ? (data.freeCloud!.modelAlias as string) : null, provider: ready ? (data.freeCloud!.provider === 'groq' ? 'groq' : 'cloudflare') : null }
+    return { ready, modelAlias: ready ? (data.freeCloud!.modelAlias as string) : null, provider: ready ? (data.freeCloud!.provider === 'groq' || data.freeCloud!.provider === 'google' ? data.freeCloud!.provider : 'cloudflare') : null, fallback: ready && data.freeCloud!.fallback === 'google' ? 'google' : null }
   } catch {
-    return { ready: false, modelAlias: null }
+    return { ready: false, modelAlias: null, provider: null, fallback: null }
   }
 }
 

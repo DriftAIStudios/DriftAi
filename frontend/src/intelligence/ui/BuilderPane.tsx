@@ -192,7 +192,11 @@ export default function BuilderPane({ ai, store, scope }: { ai: LocalAi; store: 
             </div>
             <p className="text-[13px] text-soft">
               {useCloud
-                ? cloud.provider === 'groq'
+                ? cloud.provider === 'groq' && cloud.fallback === 'google'
+                  ? 'Your messages and the current draft are sent to Groq’s free AI when you press Send, or to Google’s free AI when Groq is busy (Google may use free-tier messages to improve its products). Free, with a daily limit.'
+                  : cloud.provider === 'google'
+                  ? 'Your messages and the current draft are sent to Google’s free AI when you press Send. Google may use free-tier messages to improve its products. Free, with a daily limit.'
+                  : cloud.provider === 'groq'
                   ? 'Your messages and the current draft are sent to Groq’s free AI when you press Send. Free, with a daily limit.'
                   : 'Your messages and the current draft are sent to Cloudflare’s free AI when you press Send. Needs sign-in, with a daily limit.'
                 : 'Runs in this browser. Nothing leaves your device. Slow on older computers.'}

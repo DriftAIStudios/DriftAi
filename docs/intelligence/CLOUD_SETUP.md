@@ -1,5 +1,20 @@
 # Drift Cloud AI: free setup (Groq free plan)
 
+## Quick start (one script)
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/SankeerthMallesh/DriftAi/main/scripts/drift-cloud-setup.sh" -o ~/drift-cloud-setup.sh && bash ~/drift-cloud-setup.sh
+```
+
+It asks for your Groq key and your Google AI Studio (Gemini) key with hidden typing, saves them as
+Cloudflare Pages secrets, deploys, and checks the live site. Groq (gpt-oss-120b) answers first;
+Google's free tier (gemini-3.5-flash-lite) is the backup when Groq's free allowance is used up or
+Groq doesn't answer. Either key can be skipped. Settings it sets for Google: `GEMINI_FREE_KEY`
+(secret), `DRIFT_GEMINI_NO_BILLING_CONFIRMED=true` (only when that Google project has no billing
+account), optional `DRIFT_GEMINI_MODEL`. On Google's free tier, Google may use prompts to improve
+its products; the chat says so to visitors before they send.
+
+
 There are two free cloud options; set up **one**:
 - **Groq (this page): recommended.** gpt-oss-120b, the strongest free model; anyone can use it (with a per-visitor daily cap); setup is one key and a few variables.
 - **Cloudflare Workers AI** (`FREE_CLOUD_SETUP.md`): Llama 3.3 70B, about 22 sites a day, signed-in users only, needs a D1 database.
