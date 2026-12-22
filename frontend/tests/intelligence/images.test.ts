@@ -117,3 +117,12 @@ test('the builder asks for one exact subject per picture, described by its look'
   assert.match(SITE_SYSTEM_PROMPT, /show ONE thing, the exact product or service the card names/)
   assert.match(SITE_SYSTEM_PROMPT, /what it\s+looks like/)
 })
+
+test('the picture reply names only what changed after an edit', async () => {
+  const { picturesReply } = await import('../../src/intelligence/images.ts')
+  const d = siteDoc()
+  const all = new Map([['top', 'a'], ['ways/0', 'b'], ['ways/1', 'c']])
+  assert.match(picturesReply(d, new Set(), all, null), /^Added 3 AI pictures, made from the site’s own words\. Undo/)
+  assert.equal(picturesReply(d, new Set(['top', 'ways/1']), all, null), 'Made a new picture for “Sleepovers”; the others stay the same. Undo goes back to the illustrations.')
+  assert.match(picturesReply(d, new Set(['ways/1']), all, null), /for “Pet sitting with familiar faces\.” and “Sleepovers”;/)
+})

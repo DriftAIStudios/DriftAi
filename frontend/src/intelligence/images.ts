@@ -63,6 +63,26 @@ export function cachedPictures(doc: SiteDocument): Map<string, string> {
   return out
 }
 
+/** What the chat says after pictures are made: everything on a first pass, or just the pictures
+ *  that changed after an edit (named by their card or section), so it never claims to have added
+ *  pictures it only reused. */
+export function picturesReply(doc: SiteDocument, hadBefore: ReadonlySet<string>, images: ReadonlyMap<string, string>, note: string | null): string {
+  const tail = `${note ? ` ${note}` : ''} Undo goes back to the illustrations.`
+  if (hadBefore.size === 0) return `Added ${images.size} AI picture${images.size === 1 ? '' : 's'}, made from the site’s own words.${note ? ` ${note}` : ''} Undo goes back to the illustrations.`
+  const fresh = [...images.keys()].filter(k => !hadBefore.has(k))
+  const label = (key: string) => {
+    const [id, n] = key.split('/')
+    const s = doc.page.sections.find(x => x.id === id)
+    const title = n === undefined ? s?.heading : s?.items?.[Number(n)]?.title
+    return `“${(title ?? id).slice(0, 40)}”`
+  }
+  if (fresh.length === 0) return `Kept the same pictures.${tail}`
+  if (fresh.length > 3) return `Made ${fresh.length} new pictures; the rest stay the same.${tail}`
+  const names = fresh.map(label)
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+  return `Made a new picture for ${list}; the others stay the same.${tail}`
+}
+
 export type PictureResult = { images: SiteImages; made: number; note: string | null }
 
 /** Makes (or reuses) pictures for the site's main slots. Never throws. */

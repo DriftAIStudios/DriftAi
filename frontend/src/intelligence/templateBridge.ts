@@ -8,7 +8,7 @@
  */
 import { ConstraintLedger } from './context.ts'
 import { cloudAliasOn, cloudTurnProvider, localProvider, onCloudChange, picturesOn } from './shared.ts'
-import { makePictures, cachedPictures } from './images.ts'
+import { makePictures, cachedPictures, picturesReply } from './images.ts'
 import { renderSite } from './site/renderer.ts'
 import type { Question, SiteDocument } from './site/document.ts'
 import { runBuilderTurn } from './site/builder.ts'
@@ -113,9 +113,9 @@ export async function aiTurn(text: string, signal: AbortSignal, fresh: boolean):
 export async function aiPictures(signal: AbortSignal, onProgress?: (done: number, total: number) => void): Promise<{ html: string; name: string; reply: string } | null> {
   if (!picturesOn() || !lastDoc) return null
   const doc = lastDoc
-  const before = cachedPictures(doc).size
+  const had = new Set(cachedPictures(doc).keys())
   const r = await makePictures(doc, signal, onProgress)
-  if (signal.aborted || r.images.size === 0 || r.images.size === before) return r.note ? { html: '', name: doc.name, reply: r.note } : null
-  const reply = `Added ${r.images.size} AI picture${r.images.size === 1 ? '' : 's'}, made from the site’s own words.${r.note ? ` ${r.note}` : ''} Undo goes back to the illustrations.`
+  if (signal.aborted || r.images.size === 0 || r.images.size === had.size) return r.note ? { html: '', name: doc.name, reply: r.note } : null
+  const reply = picturesReply(doc, had, r.images, r.note)
   return { html: renderSite(doc, r.images), name: doc.name, reply }
 }
