@@ -133,3 +133,21 @@ test('step titles lose their own numbers; long FAQ headings show as FAQ; card na
   assert.equal(slot.prompt, 'basic tune-up, a close-up of a bicycle chain being oiled, for bike repair shop')
   assert.doesNotMatch(slot.prompt, /Spoke/)
 })
+
+test('em dashes and leading boast words are tidied out of the copy', async () => {
+  const { tidyCopy } = await import('../../src/intelligence/site/document.ts')
+  const d = spokeDoc()
+  d.highlights = ['Fast flat-tyre fixes', 'Precise wheel truing', 'Daily commuter care']
+  d.page.sections[4].body = 'Just stop by\u2014no phone or email needed.'
+  d.page.sections[1].items![1].title = 'Expert Wheel Truing'
+  tidyCopy(d, bikeSaid)
+  assert.deepEqual(d.highlights, ['Flat-tyre fixes', 'Wheel truing', 'Daily commuter care'])
+  assert.equal(d.page.sections[4].body, 'Just stop by, no phone or email needed.')
+  assert.equal(d.page.sections[1].items![1].title, 'Wheel Truing')
+  assert.doesNotMatch(renderSite(d), /\u2014/)
+  // A word the person used themselves stays.
+  const q = spokeDoc()
+  q.highlights = ['Quick fixes']
+  tidyCopy(q, 'We do quick fixes for commuters.')
+  assert.deepEqual(q.highlights, ['Quick fixes'])
+})

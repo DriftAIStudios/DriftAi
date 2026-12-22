@@ -9,7 +9,7 @@ import { ConstraintLedger, EMAIL_RE, PHONE_RE, PRICE_RE, type Constraint } from 
 import { safeParseJson } from '../json.ts'
 import { getModel } from '../modelRegistry.ts'
 import { randomId, StoreConflict, type ProjectStore, type RevisionRecord } from '../storage.ts'
-import { dataIssues, keepSupportedFaq, normalizeTurnShape, parseBuilderTurn, SCHEMA_GUIDE, type BuilderTurn, type Question, type SiteDocument } from './document.ts'
+import { dataIssues, keepSupportedFaq, tidyCopy, normalizeTurnShape, parseBuilderTurn, SCHEMA_GUIDE, type BuilderTurn, type Question, type SiteDocument } from './document.ts'
 import { applyEdits, describeChanges, diffDocuments, heroId, scopeIssues, type Change, type EditScope } from './editor.ts'
 import { RENDERER_VERSION, renderSite, sha256Hex } from './renderer.ts'
 import { builderTurnSchema } from './schema.ts'
@@ -127,6 +127,7 @@ function check(raw: string, base: SiteDocument | null, constraints: Constraint[]
   if (tidy.length && (turn.kind === 'create' || turn.kind === 'edit')) turn.assumptions = [...turn.assumptions, ...tidy].slice(0, LIMITS.maxAssumptions)
   if (turn.kind === 'create') {
     if (base && !START_OVER.test(userText)) return { ok: false, issues: ['a site already exists: return "edit" operations instead of "create"'] }
+    tidyCopy(turn.document, supplied)
     const faqNotes = keepSupportedFaq(turn.document, supplied)
     if (faqNotes.length) turn.assumptions = [...turn.assumptions, ...faqNotes].slice(0, LIMITS.maxAssumptions)
     const issues = dataIssues(turn.document, constraints, supplied)
@@ -137,6 +138,7 @@ function check(raw: string, base: SiteDocument | null, constraints: Constraint[]
     if (!base) return { ok: false, issues: ['there is no site to edit yet: return "create"'] }
     const applied = applyEdits(base, turn.operations)
     if (!applied.ok) return { ok: false, issues: applied.issues }
+    tidyCopy(applied.document, supplied)
     const issues = [...dataIssues(applied.document, constraints, supplied), ...scopeIssues(applied.changes, scope)]
     if (!applied.changes.length) issues.push('the operations changed nothing')
     return issues.length ? { ok: false, issues } : { ok: true, value: { turn, document: applied.document, changes: applied.changes } }

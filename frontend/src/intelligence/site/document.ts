@@ -346,6 +346,37 @@ export function keepSupportedFaq(doc: SiteDocument, supplied: string): string[] 
   return dropped ? [`Left out ${dropped} FAQ answer(s) that weren't in your own words.`] : []
 }
 
+const BOAST = /^(?:fast|faster|quick|speedy|expert|precise|professional|premium|best|top[- ]quality|world[- ]class)\s+(?=\S)/i
+const undash = (t: string) => t.replace(/^\s*\u2014\s*/, '').replace(/\s*\u2014\s*$/, '').replace(/\s*\u2014\s*/g, ', ').replace(/,\s*,/g, ',')
+
+/** Copy rules a model keeps slipping on, fixed in place: no em dashes anywhere on the page
+ *  ("Just stop by, no phone needed"), and no boast word leading a short label ("Fast flat-tyre
+ *  fixes" becomes "Flat-tyre fixes") unless the person used that word themselves. */
+export function tidyCopy(doc: SiteDocument, supplied: string): void {
+  const said = supplied.toLowerCase()
+  const label = (t: string) => {
+    const m = t.match(BOAST)
+    if (!m || said.includes(m[0].trim().toLowerCase())) return undash(t)
+    const rest = undash(t.slice(m[0].length))
+    return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : t
+  }
+  doc.page.title = undash(doc.page.title)
+  doc.page.description = undash(doc.page.description)
+  if (doc.highlights) doc.highlights = doc.highlights.map(label)
+  for (const x of doc.page.sections) {
+    x.heading = label(x.heading)
+    if (x.eyebrow) x.eyebrow = label(x.eyebrow)
+    if (x.body) x.body = undash(x.body)
+    if (x.photo) x.photo = undash(x.photo)
+    if (x.link) x.link.label = label(x.link.label)
+    for (const it of x.items ?? []) {
+      it.title = label(it.title)
+      it.body = undash(it.body)
+      if (it.tag) it.tag = label(it.tag)
+    }
+  }
+}
+
 export function dataIssues(doc: SiteDocument, constraints: ReadonlyArray<Constraint>, supplied: string): Issue[] {
   const issues: Issue[] = []
   const text = allText(doc).join('\n')
