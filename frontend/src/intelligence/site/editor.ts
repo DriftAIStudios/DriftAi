@@ -8,6 +8,7 @@ import { parseSection, semanticIssues, type Edit, type Section, type SiteDocumen
 export type Change =
   | { type: 'text'; sectionId: string; field: 'heading' | 'body'; before: string; after: string }
   | { type: 'items'; sectionId: string }
+  | { type: 'photo'; sectionId: string; item: string | null }
   | { type: 'section-props'; sectionId: string }
   | { type: 'theme'; before: Theme; after: Theme }
   | { type: 'inserted'; sectionId: string }
@@ -84,6 +85,40 @@ export function applyEdits(base: SiteDocument, operations: ReadonlyArray<Edit>):
         sections.splice(after + 1, 0, moved)
         break
       }
+      case 'setPhoto': {
+        const i = indexOf(op.targetId)
+        if (i < 0) {
+          issues.push(`${at}: no section "${op.targetId}"`)
+          break
+        }
+        const s = sections[i]
+        if (op.item === null) {
+          const probe: string[] = []
+          parseSection({ ...s, photo: op.value }, at, probe)
+          if (probe.length) {
+            issues.push(...probe)
+            break
+          }
+          s.photo = op.value
+          break
+        }
+        const want = op.item.trim().toLowerCase()
+        const it = (s.items ?? []).find(x => x.title.trim().toLowerCase() === want)
+        if (!it) {
+          issues.push(`${at}: no card titled "${op.item}" in "${op.targetId}"`)
+          break
+        }
+        const before = it.photo
+        it.photo = op.value
+        const probe: string[] = []
+        parseSection(s, at, probe)
+        if (probe.length) {
+          if (before === undefined) delete it.photo
+          else it.photo = before
+          issues.push(...probe)
+        }
+        break
+      }
       case 'removeSection': {
         const i = indexOf(op.targetId)
         if (i < 0) issues.push(`${at}: no section "${op.targetId}"`)
@@ -116,7 +151,13 @@ export function diffDocuments(a: SiteDocument, b: SiteDocument): Change[] {
     if (!sa) continue
     if (sa.heading !== sb.heading) out.push({ type: 'text', sectionId: id, field: 'heading', before: sa.heading, after: sb.heading })
     if ((sa.body ?? '') !== (sb.body ?? '')) out.push({ type: 'text', sectionId: id, field: 'body', before: sa.body ?? '', after: sb.body ?? '' })
-    if (!same(sa.items, sb.items)) out.push({ type: 'items', sectionId: id })
+    // A changed picture description is its own change, so the reply says so instead of "Updated the list".
+    const noPhotos = (s: Section) => (s.items ?? []).map(({ photo: _p, ...rest }) => rest)
+    if (!same(noPhotos(sa), noPhotos(sb))) out.push({ type: 'items', sectionId: id })
+    else (sb.items ?? []).forEach((it, n) => {
+      if ((sa.items?.[n]?.photo ?? '') !== (it.photo ?? '')) out.push({ type: 'photo', sectionId: id, item: it.title })
+    })
+    if ((sa.photo ?? '') !== (sb.photo ?? '')) out.push({ type: 'photo', sectionId: id, item: null })
     if (sa.kind !== sb.kind || sa.layout !== sb.layout || !same(sa.link, sb.link) || sa.artwork !== sb.artwork) out.push({ type: 'section-props', sectionId: id })
   }
   const orderA = a.page.sections.map(s => s.id).filter(id => B.has(id))
@@ -147,6 +188,8 @@ export function describeChanges(changes: ReadonlyArray<Change>, doc: SiteDocumen
         return c.field === 'heading' ? `Changed the heading to ${name(c.sectionId)}.` : `Rewrote the text in ${name(c.sectionId)}.`
       case 'items':
         return `Updated the list in ${name(c.sectionId)}.`
+      case 'photo':
+        return c.item ? `Changed the picture for “${c.item.slice(0, 40)}”.` : `Changed the picture in ${name(c.sectionId)}.`
       case 'section-props':
         return `Adjusted the layout or link of ${name(c.sectionId)}.`
       case 'theme':

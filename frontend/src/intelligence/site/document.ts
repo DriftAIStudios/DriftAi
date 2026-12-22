@@ -60,6 +60,8 @@ export type Edit =
   | { op: 'insertSection'; afterId: string | null; section: Section }
   | { op: 'moveSection'; targetId: string; afterId: string | null }
   | { op: 'removeSection'; targetId: string }
+  /** New picture description for a section (item null) or for the card with that exact title. */
+  | { op: 'setPhoto'; targetId: string; item: string | null; value: string }
 
 /** A short question asked before the first draft, with tap-to-answer options. */
 export interface Question {
@@ -421,6 +423,18 @@ function parseEdit(v: unknown, path: string, issues: Issue[]): Edit | undefined 
       const afterId = v.afterId === null ? null : parseId(v, 'afterId', path, issues)
       return targetId && afterId !== undefined ? { op: 'moveSection', targetId, afterId } : undefined
     }
+    case 'setPhoto': {
+      onlyKeys(v, ['op', 'targetId', 'item', 'value'], path, issues)
+      const targetId = parseId(v, 'targetId', path, issues)
+      let item: string | null | undefined = null
+      if (v.item !== null && v.item !== undefined) {
+        item = str(v, 'item', path, LIMITS.maxHeading, issues)
+        checkText(item, `${path}.item`, issues)
+      }
+      const value = str(v, 'value', path, EXTRA_LIMITS.photo, issues)
+      checkText(value, `${path}.value`, issues)
+      return targetId && item !== undefined && value !== undefined ? { op: 'setPhoto', targetId, item, value } : undefined
+    }
     case 'removeSection': {
       onlyKeys(v, ['op', 'targetId'], path, issues)
       const targetId = parseId(v, 'targetId', path, issues)
@@ -448,6 +462,7 @@ const OP_FIELDS = {
   insertSection: ['op', 'afterId', 'section'],
   moveSection: ['op', 'targetId', 'afterId'],
   removeSection: ['op', 'targetId'],
+  setPhoto: ['op', 'targetId', 'item', 'value'],
 } as const satisfies Record<Edit['op'], readonly string[]>
 
 export function normalizeTurnShape(v: unknown): string[] {
@@ -616,5 +631,5 @@ PRICE = only a price the person wrote, copied exactly (a currency sign then digi
 PHOTO = what a picture of this should show, max 160 chars, concrete and visual, no people's names, no text in the picture (e.g. "a scruffy dog asleep on a cream sofa while a tabby cat watches")
 ART = one built-in illustration: ${ILLUSTRATIONS.join('|')}
 Kinds and layouts: hero: split|centered (art, link to the most useful section) · text: editorial|centered|split (body required; split shows art beside it) · services: cards|rows (1-6 items; items may have art, tag, price, unit) · steps: numbered (2-6 items, title + body each) · pricing: cards|calculator (1-6 items, every item needs a price the person gave; calculator lets visitors add up a total) · faq: rows (1-6 items, title=question, body=answer, no link) · gallery: cards|editorial (items may have art, no link) · cta: centered|split (link required, may have art) · contact: centered|editorial (body required, no items, no link)
-OP = {"op":"replaceText","targetId":id,"field":"heading|body","value":text} | {"op":"setTheme","theme":THEME} | {"op":"insertSection","afterId":id|null,"section":SECTION} | {"op":"moveSection","targetId":id,"afterId":id|null} | {"op":"removeSection","targetId":id}
+OP = {"op":"replaceText","targetId":id,"field":"heading|body","value":text} | {"op":"setTheme","theme":THEME} | {"op":"insertSection","afterId":id|null,"section":SECTION} | {"op":"moveSection","targetId":id,"afterId":id|null} | {"op":"removeSection","targetId":id} | {"op":"setPhoto","targetId":id,"item":exact card title or null for the section's own picture,"value":PHOTO}
 Headings max 120 characters, body max 800. Plain text only. Prices only if the person gave them.`

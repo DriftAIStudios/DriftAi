@@ -114,6 +114,7 @@ const editWith = (section: unknown) => ({
     { type: 'object', properties: { op: { const: 'insertSection' }, afterId: { anyOf: [id, { type: 'null' }] }, section }, required: ['op', 'afterId', 'section'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'moveSection' }, targetId: id, afterId: { anyOf: [id, { type: 'null' }] } }, required: ['op', 'targetId', 'afterId'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'removeSection' }, targetId: id }, required: ['op', 'targetId'], additionalProperties: false },
+    { type: 'object', properties: { op: { const: 'setPhoto' }, targetId: id, item: { anyOf: [text(LIMITS.maxHeading), { type: 'null' }] }, value: text(EXTRA_LIMITS.photo) }, required: ['op', 'targetId', 'item', 'value'], additionalProperties: false },
   ],
 })
 

@@ -168,3 +168,35 @@ test('JSON intake accepts one object with a short line of text around it (no-gra
   assert.equal(r.ok, true)
   assert.equal(safeParseJson('x'.repeat(300) + '{"a":1}').ok, false)
 })
+
+describe('changing a picture from the chat', () => {
+  test('setPhoto changes one card picture and says so', async () => {
+    const { describeChanges } = await import('../../src/intelligence/site/editor.ts')
+    const base = bikeDoc()
+    const r = applyEdits(base, [{ op: 'setPhoto', targetId: 'repairs', item: 'repair planning', value: 'a bike on a stand with its rear wheel off, tools laid out' }])
+    assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))
+    if (!r.ok) return
+    const card = r.document.page.sections.find(s => s.id === 'repairs')!.items![0]
+    assert.equal(card.photo, 'a bike on a stand with its rear wheel off, tools laid out')
+    assert.deepEqual(r.changes, [{ type: 'photo', sectionId: 'repairs', item: 'Repair planning' }])
+    assert.equal(describeChanges(r.changes, r.document), 'Changed the picture for “Repair planning”.')
+    assert.equal(base.page.sections.find(s => s.id === 'repairs')!.items![0].photo, undefined, 'the base is untouched')
+  })
+
+  test('setPhoto on the hero itself, and refusals for a missing card, a card kind with no pictures, or text too long', () => {
+    const hero = applyEdits(bikeDoc(), [{ op: 'setPhoto', targetId: 'intro', item: null, value: 'a mechanic truing a wheel in a van' }])
+    assert.equal(hero.ok && hero.document.page.sections[0].photo, 'a mechanic truing a wheel in a van')
+    assert.equal(applyEdits(bikeDoc(), [{ op: 'setPhoto', targetId: 'repairs', item: 'Nope', value: 'a wheel' }]).ok, false)
+    assert.equal(applyEdits(bikeDoc(), [{ op: 'setPhoto', targetId: 'questions', item: 'Do you come to me?', value: 'a van' }]).ok, false)
+    assert.equal(parseBuilderTurn({ kind: 'edit', operations: [{ op: 'setPhoto', targetId: 'repairs', item: null, value: 'x'.repeat(161) }], assumptions: [] }).ok, false)
+  })
+
+  test('the model may send setPhoto and is told to use it', async () => {
+    const t = parseBuilderTurn({ kind: 'edit', operations: [{ op: 'setPhoto', targetId: 'repairs', item: 'Repair planning', value: 'a bike on a stand' }], assumptions: [] })
+    assert.equal(t.ok, true, JSON.stringify(!t.ok && t.issues))
+    const { SITE_SYSTEM_PROMPT } = await import('../../src/intelligence/site/prompt.ts')
+    assert.match(SITE_SYSTEM_PROMPT, /use setPhoto/)
+    const { SCHEMA_GUIDE } = await import('../../src/intelligence/site/document.ts')
+    assert.match(SCHEMA_GUIDE, /"op":"setPhoto"/)
+  })
+})
