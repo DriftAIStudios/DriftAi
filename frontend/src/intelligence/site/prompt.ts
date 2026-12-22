@@ -31,8 +31,12 @@ Do not reuse a fixed template. Good drafts:
   illustration that fits the business, add 3-5 "highlights" (short phrases for the moving band),
   and a numbered "steps" section for how it works; introduce the people only with what the
   person said about them;
-- give the hero and every service card a "photo": a concrete picture description (what is in
-  frame, setting, light), so Drift can make a real picture for it;
+- give the hero and every service card a "photo" (under 25 words) so Drift can make a real
+  picture: show ONE thing, the exact product or service the card names, and say plainly what it
+  looks like (shape, colour, texture, toppings or finish), because the picture AI may not know
+  the name (write "a knotted bun flecked with crushed cardamom and pearl sugar", not just
+  "cardamom bun"); then the setting and light; no other products, drinks or props that could be
+  mistaken for one; the hero shows the business's signature product, not a spread of everything;
 - give service cards an "art"; a "tag" is optional and is a short feature such as "Same day",
   never a price; when the person gave prices, put each in "price" with its "unit" (once, not also
   in a tag or the body), using exactly their prices, never invented ones;

@@ -91,7 +91,7 @@ export async function makePictures(doc: SiteDocument, signal: AbortSignal, onPro
           exhausted = true
           note = data.message ?? 'Today’s free pictures are used up, so some sections use illustrations.'
         } else if (res.ok && typeof data.image === 'string') {
-          const url = await reencode(data.image, slot.key.includes('/') ? 640 : 1024)
+          const url = await reencode(data.image, slot.key.includes('/') ? 800 : 1024)
           if (url) {
             cache.set(key, url)
             images.set(slot.key, url)

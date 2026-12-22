@@ -108,6 +108,14 @@ function visual(key: string, alt: string, art: Illustration | null, seed: string
   return photoTag(key, alt) ?? (art ? illo(art, seed) : '')
 }
 
+/** "Cardamom buns: a knotted bun…" unless the description already starts with the name. */
+function subjectFirst(title: string, photo: string): string {
+  const t = title.trim()
+  const head = t.toLowerCase().replace(/s$/, '')
+  if (!t || photo.trim().toLowerCase().startsWith(head)) return photo
+  return `${t}: ${photo}`
+}
+
 /** The places a picture would go, most important first, with what it should show. */
 export function imageSlots(doc: SiteDocument, max = 5): Array<{ key: string; prompt: string; alt: string }> {
   const out: Array<{ key: string; prompt: string; alt: string }> = []
@@ -117,7 +125,9 @@ export function imageSlots(doc: SiteDocument, max = 5): Array<{ key: string; pro
       out.push({ key: s.id, prompt: s.photo ?? `${s.heading}. For ${ctx}`, alt: s.photo ?? s.heading })
     }
     if ((s.kind === 'services' && s.layout === 'cards') || (s.kind === 'pricing' && s.layout === 'cards') || s.kind === 'gallery') {
-      ;(s.items ?? []).forEach((it, n) => out.push({ key: `${s.id}/${n}`, prompt: it.photo ?? `${it.title}: ${it.body}. For ${ctx}`, alt: it.photo ?? it.title }))
+      // The card's name leads the prompt so the picture shows that product, not just whatever the
+      // description mentions first.
+      ;(s.items ?? []).forEach((it, n) => out.push({ key: `${s.id}/${n}`, prompt: it.photo ? subjectFirst(it.title, it.photo) : `${it.title}: ${it.body}. For ${ctx}`, alt: it.photo ?? it.title }))
     }
   }
   return out.slice(0, max)

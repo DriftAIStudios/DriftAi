@@ -20,7 +20,9 @@ const MAX_IMAGE_BYTES = 3 * 1024 * 1024
 const TIMEOUT_MS = 45_000
 
 const STYLE = {
-  photo: 'Editorial lifestyle photograph, natural light, shallow depth of field, warm and inviting, realistic, high detail',
+  // The subject goes first and fills the frame: at 4 steps FLUX follows the start of the prompt
+  // most closely and blends extra objects into the main one.
+  photo: 'Close-up editorial photograph of that single subject, which fills the frame and is shown exactly as described, natural light, shallow depth of field, realistic, high detail',
   clay: 'Soft 3D clay-style illustration, rounded shapes, pastel colours, studio lighting, playful and friendly',
 }
 const SAFETY = 'Family-friendly. No text, no letters, no words, no logos, no watermarks, no brand names.'

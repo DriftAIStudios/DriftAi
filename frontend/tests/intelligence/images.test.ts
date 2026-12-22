@@ -77,6 +77,9 @@ test('slots come from the site; pictures replace illustrations; only our picture
   const slots = imageSlots(d)
   assert.deepEqual(slots.map(s => s.key), ['top', 'ways/0', 'ways/1'])
   assert.equal(slots[0].prompt, 'a scruffy dog asleep on a cream sofa')
+  // A card's picture leads with the card's name so it shows that product.
+  assert.equal(slots[1].prompt, 'Sleepovers: a dog curled up on a sofa')
+  assert.equal(slots[1].alt, 'a dog curled up on a sofa')
   const pic = `data:image/webp;base64,${Buffer.from('RIFFxxxxWEBP').toString('base64')}`
   const html = renderSite(d, new Map([['top', pic], ['ways/0', pic], ['ways/1', pic]]))
   assert.equal((html.match(/<img class="photo"/g) ?? []).length, 3)
@@ -101,4 +104,16 @@ test('model errors report only a safe name and numeric code', async () => {
     assert.deepEqual(j, { ok: false, error: 'upstream', provider: 'workers_ai', upstreamName: 'InferenceUpstreamError', upstreamCode: '5006' })
     assert.ok(!JSON.stringify(j).includes('secret') && !logged.join().includes('secret'))
   } finally { console.error = orig }
+})
+
+test('card names lead picture prompts unless the description already starts with them', () => {
+  const d = siteDoc()
+  d.page.sections[1].items[0].photo = 'Sleepover with a beagle on a blanket'
+  assert.equal(imageSlots(d)[1].prompt, 'Sleepover with a beagle on a blanket')
+})
+
+test('the builder asks for one exact subject per picture, described by its look', async () => {
+  const { SITE_SYSTEM_PROMPT } = await import('../../src/intelligence/site/prompt.ts')
+  assert.match(SITE_SYSTEM_PROMPT, /show ONE thing, the exact product or service the card names/)
+  assert.match(SITE_SYSTEM_PROMPT, /what it\s+looks like/)
 })
