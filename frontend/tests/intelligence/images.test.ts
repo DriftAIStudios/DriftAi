@@ -76,9 +76,10 @@ test('slots come from the site; pictures replace illustrations; only our picture
   const d = siteDoc()
   const slots = imageSlots(d)
   assert.deepEqual(slots.map(s => s.key), ['top', 'ways/0', 'ways/1'])
-  assert.equal(slots[0].prompt, 'a scruffy dog asleep on a cream sofa')
-  // A card's picture leads with the card's name so it shows that product.
-  assert.equal(slots[1].prompt, 'Sleepovers: a dog curled up on a sofa')
+  assert.equal(slots[0].prompt, 'a scruffy dog asleep on a cream sofa, for pet sitting')
+  // A card's picture leads with the card's name (lower case, no caption-like colon) so it shows
+  // that product, and says what kind of business it is for.
+  assert.equal(slots[1].prompt, 'sleepovers, a dog curled up on a sofa, for pet sitting')
   assert.equal(slots[1].alt, 'a dog curled up on a sofa')
   const pic = `data:image/webp;base64,${Buffer.from('RIFFxxxxWEBP').toString('base64')}`
   const html = renderSite(d, new Map([['top', pic], ['ways/0', pic], ['ways/1', pic]]))
@@ -109,7 +110,7 @@ test('model errors report only a safe name and numeric code', async () => {
 test('card names lead picture prompts unless the description already starts with them', () => {
   const d = siteDoc()
   d.page.sections[1].items[0].photo = 'Sleepover with a beagle on a blanket'
-  assert.equal(imageSlots(d)[1].prompt, 'Sleepover with a beagle on a blanket')
+  assert.equal(imageSlots(d)[1].prompt, 'Sleepover with a beagle on a blanket, for pet sitting')
 })
 
 test('the builder asks for one exact subject per picture, described by its look', async () => {
@@ -133,6 +134,6 @@ test('the business name never reaches a picture prompt, so no fake signs get pai
   d.page.sections[1].items[1].body = 'Biscuit house visits with food and play.'
   const slots = imageSlots(d)
   for (const s of slots) assert.doesNotMatch(s.prompt, /biscuit house/i, s.prompt)
-  assert.equal(slots[0].prompt, 'A steaming bowl at, warm light')
-  assert.match(slots[2].prompt, /^House visits: visits with food and play\. For Pet sitting$/)
+  assert.equal(slots[0].prompt, 'A steaming bowl at, warm light, for pet sitting')
+  assert.match(slots[2].prompt, /^house visits, visits with food and play\. For Pet sitting$/)
 })

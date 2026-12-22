@@ -108,12 +108,14 @@ function visual(key: string, alt: string, art: Illustration | null, seed: string
   return photoTag(key, alt) ?? (art ? illo(art, seed) : '')
 }
 
-/** "Cardamom buns: a knotted bun…" unless the description already starts with the name. */
+/** "cardamom buns, a knotted bun…" unless the description already starts with the name. */
 function subjectFirst(title: string, photo: string): string {
   const t = title.trim()
   const head = t.toLowerCase().replace(/s$/, '')
   if (!t || photo.trim().toLowerCase().startsWith(head)) return photo
-  return `${t}: ${photo}`
+  // Lower case and a comma, not "Basic Tune-up: …": a capitalised label reads like a caption and
+  // the picture AI painted it across the image.
+  return `${t.toLowerCase()}, ${photo}`
 }
 
 /** The places a picture would go, most important first, with what it should show. */
@@ -123,7 +125,12 @@ export function imageSlots(doc: SiteDocument, max = 5): Array<{ key: string; pro
   // sign or a fake logo (a ramen hero came back with a misspelt shop sign).
   const ctx = doc.purpose
   const nameRe = doc.name.trim() ? new RegExp(doc.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null
-  const clean = (p: string) => nameRe ? p.replace(nameRe, ' ').replace(/\s+([,.:;])/g, '$1').replace(/^[\s,.:;]+/, '').replace(/\.{2,}/g, '.').replace(/\s{2,}/g, ' ').trim() || p : p
+  // Every prompt says what kind of business it is for, so "a punctured tyre" at a bike shop is a
+  // bicycle tyre, not a car's.
+  const kind = doc.purpose.trim().toLowerCase().replace(/[.!?]+$/, '')
+  const withKind = (p: string) => !kind || kind.length > 60 || p.toLowerCase().includes(kind) ? p : `${p.replace(/[.\s]+$/, '')}, for ${kind}`
+  const clean0 = (p: string) => nameRe ? p.replace(nameRe, ' ').replace(/\s+([,.:;])/g, '$1').replace(/^[\s,.:;]+/, '').replace(/\.{2,}/g, '.').replace(/\s{2,}/g, ' ').trim() || p : p
+  const clean = (p: string) => clean0(withKind(p))
   for (const s of doc.page.sections) {
     if (s.kind === 'hero' || (s.kind === 'text' && s.layout === 'split') || (s.kind === 'steps' && (s.art || s.photo))) {
       out.push({ key: s.id, prompt: clean(s.photo ?? `${s.heading}. For ${ctx}`), alt: s.photo ?? s.heading })
@@ -131,7 +138,7 @@ export function imageSlots(doc: SiteDocument, max = 5): Array<{ key: string; pro
     if ((s.kind === 'services' && s.layout === 'cards') || (s.kind === 'pricing' && s.layout === 'cards') || s.kind === 'gallery') {
       // The card's name leads the prompt so the picture shows that product, not just whatever the
       // description mentions first.
-      ;(s.items ?? []).forEach((it, n) => out.push({ key: `${s.id}/${n}`, prompt: clean(it.photo ? subjectFirst(it.title, it.photo) : `${it.title}: ${it.body}. For ${ctx}`), alt: it.photo ?? it.title }))
+      ;(s.items ?? []).forEach((it, n) => out.push({ key: `${s.id}/${n}`, prompt: clean(it.photo ? subjectFirst(it.title, it.photo) : `${it.title.toLowerCase()}, ${it.body}. For ${ctx}`), alt: it.photo ?? it.title }))
     }
   }
   return out.slice(0, max)
@@ -372,7 +379,8 @@ export function renderSite(doc: SiteDocument, images: SiteImages = new Map()): s
   const hero = sections[0]
   const fallbackArt = hero?.art ?? guessArt(`${doc.name} ${doc.purpose} ${doc.page.title}`)
   const short = (t: string) => escapeHtml(shortLabel(t))
-  const navLabel = (x: Section) => short(x.eyebrow && x.eyebrow.length <= 24 ? x.eyebrow : x.heading)
+  // A long FAQ heading ("Questions From Our Cyclists") would be cut off; "FAQ" says it plainly.
+  const navLabel = (x: Section) => x.kind === 'faq' && !(x.eyebrow && x.eyebrow.length <= 24) && x.heading.length > 26 ? 'FAQ' : short(x.eyebrow && x.eyebrow.length <= 24 ? x.eyebrow : x.heading)
   const navItems = sections.slice(1).filter(s => s.kind !== 'cta').slice(0, 4).map(s => `<li><a href="#${safeId(s.id)}">${navLabel(s)}</a></li>`).join('')
   const footItems = sections.slice(1).filter(s => s.kind !== 'cta').map(s => `<li><a href="#${safeId(s.id)}">${navLabel(s)}</a></li>`).join('')
   const headBtn = hero?.link ? `<a class="btn" href="#${safeId(hero.link.targetId)}">${escapeHtml(hero.link.label)}</a>` : ''

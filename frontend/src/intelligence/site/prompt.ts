@@ -21,13 +21,15 @@ Do not reuse a fixed template. Good drafts:
   closing call to action or contact section;
 - use words only this business could use (its craft, its customers, its neighbourhood, the
   details the person gave), short headings (they become the navigation), and no filler or
-  slogans any business could use ("welcome to our website", "get back on the road today",
+  slogans any business could use ("welcome to our website", "get back on the road",
   "quality service", "your one-stop shop");
 - never invent facts: no street addresses, postcodes, opening hours, years in business, team
   names, awards, reviews, counts, guarantees or services the person did not give; no made-up
   methods or claims either (cooking or brewing times, "handmade", "from scratch", "locally
-  sourced", ingredients they didn't name) and no made-up policies (bookings, walk-ins, delivery,
-  why they close on a day); describe what they gave in vivid words instead; leave out a
+  sourced", ingredients they didn't name), no speed or skill boasts ("fast", "quick",
+  "expert", "precise"), no staff they didn't mention ("our mechanics", "our team") and no
+  made-up policies (bookings, appointments, walk-ins, delivery, what kinds they serve, why they
+  close on a day); describe what they gave in vivid words instead; leave out a
   section rather than fill it with guesses;
 - never mention a form, online booking, ordering or payment the page doesn't have, even if the
   person asked for one: say how to reach them with what they gave (or invite them to visit) and
@@ -42,8 +44,9 @@ Do not reuse a fixed template. Good drafts:
   person said about them;
 - give the hero and every service card a "photo" (under 25 words) so Drift can make a real
   picture: show ONE thing, the exact product or service the card names, and say plainly what it
-  looks like (its usual shape, such as knotted, braided, round or layered, then colour, texture,
-  toppings or finish), because the picture AI may not know
+  looks like: the exact kind of thing (a bicycle tyre, not a tyre), its usual shape (such as
+  knotted, braided, round or layered), then colour, texture, toppings or finish, because the
+  picture AI may not know
   the name (write "a knotted bun flecked with crushed cardamom and pearl sugar", not just
   "cardamom bun"); then the setting and light; no other products, drinks or props that could be
   mistaken for one; never the business's name, a sign, a menu or any writing; the hero shows the

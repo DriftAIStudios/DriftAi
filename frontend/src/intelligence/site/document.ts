@@ -319,6 +319,33 @@ export function allText(doc: SiteDocument): string[] {
  * Deterministic checks for forbidden or invented data. `supplied` is the user's own text: a phone
  * number or email the user typed may appear; anything else that looks like one is invented.
  */
+const FAQ_STOP = new Set(['yes', 'just', 'our', 'your', 'you', 'the', 'and', 'for', 'with', 'are', 'can', 'all', 'any', 'during', 'from', 'this', 'that', 'have', 'will', 'also', 'about', 'there', 'their', 'them', 'what', 'when', 'where', 'which', 'who', 'how', 'not', 'but', 'get', 'may', 'more', 'some', 'very', 'each', 'every', 'other', 'into', 'over', 'out', 'both', 'yet', 'here', 'need', 'please', 'than', 'then', 'they', 'its', 'were', 'was', 'been', 'being', 'has', 'had', 'does', 'did', 'too', 'only', 'one', 'off'])
+const faqWords = (t: string) => t.toLowerCase().replace(/(\d)([a-z])/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').split(' ')
+  .filter(w => /^\d+$/.test(w) || (w.length >= 3 && !FAQ_STOP.has(w))).map(w => w.replace(/(?<=..)s$/, ''))
+
+/** Models answer FAQs with policies the person never stated ("No, just walk in", "We service all
+ *  mountain bikes"). Keep an answer only when most of its words come from what the person wrote;
+ *  an FAQ left with no answers is dropped. Returns a note for each answer left out. */
+export function keepSupportedFaq(doc: SiteDocument, supplied: string): string[] {
+  const said = new Set(faqWords(supplied))
+  const supported = (body: string | undefined) => {
+    const w = faqWords(body ?? '')
+    return w.length > 0 && w.filter(x => said.has(x)).length * 2 >= w.length
+  }
+  const emptied = doc.page.sections.filter(sec => sec.kind === 'faq' && sec.items && !sec.items.some(it => supported(it.body)))
+  // An FAQ with nothing left goes, unless the page would then be too short; then it stays as it was.
+  const canDrop = doc.page.sections.length - emptied.length >= LIMITS.minSections
+  let dropped = 0
+  for (const sec of doc.page.sections) {
+    if (sec.kind !== 'faq' || !sec.items || (emptied.includes(sec) && !canDrop)) continue
+    const kept = sec.items.filter(it => supported(it.body))
+    dropped += sec.items.length - kept.length
+    sec.items = kept
+  }
+  if (canDrop) doc.page.sections = doc.page.sections.filter(sec => !emptied.includes(sec))
+  return dropped ? [`Left out ${dropped} FAQ answer(s) that weren't in your own words.`] : []
+}
+
 export function dataIssues(doc: SiteDocument, constraints: ReadonlyArray<Constraint>, supplied: string): Issue[] {
   const issues: Issue[] = []
   const text = allText(doc).join('\n')
@@ -491,6 +518,8 @@ export function normalizeTurnShape(v: unknown): string[] {
         if ('art' in it && !(ILLUSTRATIONS as readonly unknown[]).includes(it.art)) delete it.art
         if ('price' in it && (typeof it.price !== 'string' || !PRICE_TEXT.test(it.price.trim()))) delete it.price
         for (const k of ['tag', 'unit', 'photo'] as const) if (k in it && (typeof it[k] !== 'string' || !(it[k] as string).trim() || (it[k] as string).length > EXTRA_LIMITS[k])) delete it[k]
+        // The page numbers steps itself; a title of "1. Drop in" would show as "11. Drop in".
+        if (kind === 'steps' && typeof it.title === 'string') it.title = it.title.replace(/^\s*(?:step\s*)?\d{1,2}\s*[.):-]\s*/i, '') || it.title
         return rule.itemRequired.every(k => typeof it[k] === 'string')
       })
     }

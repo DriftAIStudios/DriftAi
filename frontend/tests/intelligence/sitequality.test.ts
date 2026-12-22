@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { ASK_FIRST, buildSiteMessages, COMPACT_DRAFT, JUST_BUILD, RICH_DRAFT } from '../../src/intelligence/site/builder.ts'
-import { dataIssues, parseBuilderTurn, SCHEMA_GUIDE, type SiteDocument } from '../../src/intelligence/site/document.ts'
+import { dataIssues, normalizeTurnShape, parseBuilderTurn, SCHEMA_GUIDE, type SiteDocument } from '../../src/intelligence/site/document.ts'
 import { SITE_SYSTEM_PROMPT } from '../../src/intelligence/site/prompt.ts'
 import { renderSite } from '../../src/intelligence/site/renderer.ts'
 import { builderTurnSchema } from '../../src/intelligence/site/schema.ts'
@@ -50,7 +50,7 @@ test('the instructions forbid invented facts, generic slogans and prices in tags
   assert.match(SITE_SYSTEM_PROMPT, /never invent facts: no street addresses/)
   // Live 2026-12-22 (ramen bar): "18-hour broth", "walk-in only", "closed Mondays so our team can rest".
   assert.match(SITE_SYSTEM_PROMPT, /no made-up\s+methods or claims/)
-  assert.match(SITE_SYSTEM_PROMPT, /no made-up policies \(bookings, walk-ins/)
+  assert.match(SITE_SYSTEM_PROMPT, /made-up policies \(bookings, appointments, walk-ins/)
   assert.match(SITE_SYSTEM_PROMPT, /faq: only questions the person's own words answer/)
   assert.match(SITE_SYSTEM_PROMPT, /never a price/)
   assert.match(SITE_SYSTEM_PROMPT, /"link" only to the hero and the final call to action/)
@@ -77,7 +77,6 @@ test('layout: one price per card, even grids, no stray links, the real offer ins
 })
 
 test('questions never offer a form or online ordering, and drafts never mention one', async () => {
-  const { parseBuilderTurn, normalizeTurnShape } = await import('../../src/intelligence/site/document.ts')
   const { SITE_SYSTEM_PROMPT } = await import('../../src/intelligence/site/prompt.ts')
   const { ASK_FIRST } = await import('../../src/intelligence/site/builder.ts')
   const t: any = { kind: 'clarify', question: 'A few quick questions:', questions: [{ ask: 'How would you like customers to contact you?', options: ['Phone number', 'Email address', 'Contact form on the site', 'Order online', 'Social media links'] }] }
@@ -87,4 +86,50 @@ test('questions never offer a form or online ordering, and drafts never mention 
   assert.deepEqual(r.turn.questions[0].options, ['Phone number', 'Email address', 'Social media links'])
   assert.match(SITE_SYSTEM_PROMPT, /never mention a form, online booking, ordering or payment the page doesn't have/)
   assert.match(ASK_FIRST, /never offer an answer it cannot do, such as a contact or booking form/)
+})
+
+const spokeDoc = () => {
+  const t: any = { kind: 'create', assumptions: [], document: { schemaVersion: 1, name: 'Spoke & Chain', purpose: 'Bike repair shop', theme: { palette: 'warm', display: 'serif', density: 'airy', corners: 'soft' },
+    page: { id: 'home', title: 'Spoke & Chain', description: 'Bike repairs.', sections: [
+      { id: 'top', kind: 'hero', layout: 'split', heading: 'Keep your ride rolling.', body: 'Tune-ups and repairs on Canal Street.' },
+      { id: 'what', kind: 'services', layout: 'cards', heading: 'What we do', items: [{ title: 'Basic Tune-up', body: 'Brakes and gears adjusted.', price: '$60', photo: 'a close-up of a bicycle chain being oiled' }, { title: 'Wheel Truing', body: 'Straight wheels.' }] },
+      { id: 'how', kind: 'steps', layout: 'numbered', heading: 'How it works', items: [{ title: '1. Drop In', body: 'Come to Canal Street.' }, { title: 'Step 2: Ride away', body: 'Pick up your bike.' }] },
+      { id: 'faq', kind: 'faq', layout: 'rows', heading: 'Questions From Our Cyclists', items: [
+        { title: 'When are you open?', body: 'Monday to Saturday, 8 am – 6 pm.' },
+        { title: 'Do I need an appointment?', body: 'No, just walk in during our hours.' },
+        { title: 'What bikes do you service?', body: 'All road, mountain, hybrid, and commuter bikes.' }] },
+      { id: 'visit', kind: 'contact', layout: 'centered', heading: 'Visit us', body: 'Stop by on Canal Street.' } ] } } }
+  normalizeTurnShape(t)
+  const r: any = parseBuilderTurn(t)
+  assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))
+  return r.turn.document as SiteDocument
+}
+const bikeSaid = 'Make a website for a bike repair shop called Spoke & Chain on Canal Street. We do tune-ups, flat tyre repairs, brake and gear servicing, and wheel truing. A basic tune-up is $60. Open Monday to Saturday, 8am to 6pm.'
+
+test('FAQ answers stay only when they come from the person\'s own words', async () => {
+  const { keepSupportedFaq } = await import('../../src/intelligence/site/document.ts')
+  const d = spokeDoc()
+  const notes = keepSupportedFaq(d, bikeSaid)
+  const faq = d.page.sections.find(s => s.kind === 'faq')!
+  assert.deepEqual(faq.items!.map(i => i.title), ['When are you open?'])
+  assert.deepEqual(notes, ["Left out 2 FAQ answer(s) that weren't in your own words."])
+  // Answers the person did give survive (the ramen test's takeaway and location answers).
+  const ramen = spokeDoc()
+  ramen.page.sections.find(s => s.kind === 'faq')!.items = [{ title: 'Is takeaway available?', body: 'Yes, takeaway is available for all of our menu items.' }, { title: 'Where are you?', body: 'We are located on Harbor Street.' }]
+  assert.deepEqual(keepSupportedFaq(ramen, 'A ramen shop on Harbor Street. Takeaway available.'), [])
+  // An FAQ with nothing supported goes when the page has room.
+  const none = spokeDoc()
+  assert.deepEqual(keepSupportedFaq(none, 'A bike shop.').length, 1)
+  assert.equal(none.page.sections.some(s => s.kind === 'faq'), false)
+})
+
+test('step titles lose their own numbers; long FAQ headings show as FAQ; card names are not captions', async () => {
+  const { imageSlots } = await import('../../src/intelligence/site/renderer.ts')
+  const d = spokeDoc()
+  assert.deepEqual(d.page.sections.find(s => s.kind === 'steps')!.items!.map(i => i.title), ['Drop In', 'Ride away'])
+  const html = renderSite(d)
+  assert.match(html, /<a href="#faq">FAQ<\/a>/)
+  const slot = imageSlots(d).find(s => s.key === 'what/0')!
+  assert.equal(slot.prompt, 'basic tune-up, a close-up of a bicycle chain being oiled, for bike repair shop')
+  assert.doesNotMatch(slot.prompt, /Spoke/)
 })
