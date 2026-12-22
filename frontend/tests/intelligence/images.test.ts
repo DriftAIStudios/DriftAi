@@ -33,6 +33,8 @@ test('reserves the pessimistic cost first; returns a JPEG; fixed model and steps
   assert.deepEqual(lim.calls, [NEURONS_PER_IMAGE])
   assert.equal(input.model, '@cf/black-forest-labs/flux-1-schnell')
   assert.equal(input.i.steps, 4)
+  // Workers AI rejects any key beyond prompt and steps (additionalProperties: false).
+  assert.deepEqual(Object.keys(input.i).sort(), ['prompt', 'steps'])
   assert.ok(/no text/i.test(input.i.prompt) && input.i.prompt.startsWith('a scruffy dog'))
 })
 
@@ -86,4 +88,17 @@ test('slots come from the site; pictures replace illustrations; only our picture
   for (const evil of ['<img src="https://x.example/a.jpg">', '<img class="photo" src="data:image/svg+xml;base64,AAAA" alt="" loading="lazy" decoding="async">']) {
     assert.ok(staticArtifactIssues(html.replace('</main>', `${evil}</main>`)).length > 0, evil)
   }
+})
+
+test('model errors report only a safe name and numeric code', async () => {
+  const boom = Object.assign(new Error('AiError: 5006: Error: required properties at \'/\' are \'prompt\'; secret prompt text'), { name: 'InferenceUpstreamError' })
+  const e = env({ AI: { run: async () => { throw boom } } })
+  const orig = console.error; const logged: string[] = []; console.error = (m: string) => logged.push(m)
+  try {
+    const res = await handleFreeImage(req(), e, { limiter: okLimiter() })
+    assert.equal(res.status, 502)
+    const j = await res.json()
+    assert.deepEqual(j, { ok: false, error: 'upstream', provider: 'workers_ai', upstreamName: 'InferenceUpstreamError', upstreamCode: '5006' })
+    assert.ok(!JSON.stringify(j).includes('secret') && !logged.join().includes('secret'))
+  } finally { console.error = orig }
 })

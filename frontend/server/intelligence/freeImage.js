@@ -100,7 +100,9 @@ export async function handleFreeImage(request, env, deps = {}) {
       timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { driftTimeout: true })), TIMEOUT_MS)
     })
     invoked = true
-    const result = await Promise.race([env.AI.run(IMAGE_MODEL, { prompt, steps: STEPS, ...(body.seed !== undefined ? { seed: body.seed } : {}) }), timeout])
+    // The model's input schema is exactly { prompt, steps } with additionalProperties: false
+    // (schema-input.json, read 2026-12-21): anything else, such as a seed, makes every call fail.
+    const result = await Promise.race([env.AI.run(IMAGE_MODEL, { prompt, steps: STEPS }), timeout])
     const image = result && typeof result.image === 'string' ? result.image : ''
     if (!image || image.length > MAX_IMAGE_BYTES * 1.4 || !/^[A-Za-z0-9+/=]+$/.test(image.slice(0, 2000)) || !isJpeg(image)) return json(502, { ok: false, error: 'invalid_output' })
     return json(200, { ok: true, origin: 'free_cloud_ai', model: 'flux-1-schnell', mime: 'image/jpeg', image })
@@ -108,7 +110,12 @@ export async function handleFreeImage(request, env, deps = {}) {
     if (e && e.driftTimeout) return json(504, { ok: false, error: 'deadline' })
     const msg = e && typeof e.message === 'string' ? e.message : ''
     if (/\b3036\b/.test(msg)) return json(429, { ok: false, error: 'quota', reason: 'provider_daily_allocation', message: 'Today’s free pictures are used up. Drift uses its built-in illustrations.' })
-    return json(502, { ok: false, error: 'upstream' })
+    // Only the error's class name and Workers AI's numeric code leave this function: never the
+    // prompt, the message text or the provider payload.
+    const upstreamCode = (msg.match(/\b([1-9]\d{3})\b/) || [])[1] || ''
+    const upstreamName = String((e && e.name) || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40)
+    console.error(`drift image upstream error name=${upstreamName || 'unknown'} code=${upstreamCode || 'none'}`)
+    return json(502, { ok: false, error: 'upstream', provider: 'workers_ai', upstreamName, upstreamCode })
   } finally {
     clearTimeout(timer)
     if (!invoked && reservation && typeof reservation.release === 'function') reservation.release()
