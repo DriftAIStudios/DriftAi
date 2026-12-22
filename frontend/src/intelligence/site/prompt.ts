@@ -43,7 +43,8 @@ Do not reuse a fixed template. Good drafts:
   toppings or finish), because the picture AI may not know
   the name (write "a knotted bun flecked with crushed cardamom and pearl sugar", not just
   "cardamom bun"); then the setting and light; no other products, drinks or props that could be
-  mistaken for one; the hero shows the business's signature product, not a spread of everything;
+  mistaken for one; never the business's name, a sign, a menu or any writing; the hero shows the
+  business's signature product, not a spread of everything;
 - give service cards an "art"; a "tag" is optional and is a short feature such as "Same day",
   never a price; when the person gave prices, put each in "price" with its "unit" (once, not also
   in a tag or the body), using exactly their prices, never invented ones;

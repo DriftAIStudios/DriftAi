@@ -119,15 +119,19 @@ function subjectFirst(title: string, photo: string): string {
 /** The places a picture would go, most important first, with what it should show. */
 export function imageSlots(doc: SiteDocument, max = 5): Array<{ key: string; prompt: string; alt: string }> {
   const out: Array<{ key: string; prompt: string; alt: string }> = []
-  const ctx = `${doc.name}, ${doc.purpose}`
+  // The business's name stays out of picture prompts: given a name, the picture AI paints it on a
+  // sign or a fake logo (a ramen hero came back with a misspelt shop sign).
+  const ctx = doc.purpose
+  const nameRe = doc.name.trim() ? new RegExp(doc.name.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi') : null
+  const clean = (p: string) => nameRe ? p.replace(nameRe, ' ').replace(/\s+([,.:;])/g, '$1').replace(/^[\s,.:;]+/, '').replace(/\.{2,}/g, '.').replace(/\s{2,}/g, ' ').trim() || p : p
   for (const s of doc.page.sections) {
     if (s.kind === 'hero' || (s.kind === 'text' && s.layout === 'split') || (s.kind === 'steps' && (s.art || s.photo))) {
-      out.push({ key: s.id, prompt: s.photo ?? `${s.heading}. For ${ctx}`, alt: s.photo ?? s.heading })
+      out.push({ key: s.id, prompt: clean(s.photo ?? `${s.heading}. For ${ctx}`), alt: s.photo ?? s.heading })
     }
     if ((s.kind === 'services' && s.layout === 'cards') || (s.kind === 'pricing' && s.layout === 'cards') || s.kind === 'gallery') {
       // The card's name leads the prompt so the picture shows that product, not just whatever the
       // description mentions first.
-      ;(s.items ?? []).forEach((it, n) => out.push({ key: `${s.id}/${n}`, prompt: it.photo ? subjectFirst(it.title, it.photo) : `${it.title}: ${it.body}. For ${ctx}`, alt: it.photo ?? it.title }))
+      ;(s.items ?? []).forEach((it, n) => out.push({ key: `${s.id}/${n}`, prompt: clean(it.photo ? subjectFirst(it.title, it.photo) : `${it.title}: ${it.body}. For ${ctx}`), alt: it.photo ?? it.title }))
     }
   }
   return out.slice(0, max)

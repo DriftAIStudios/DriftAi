@@ -126,3 +126,13 @@ test('the picture reply names only what changed after an edit', async () => {
   assert.equal(picturesReply(d, new Set(['top', 'ways/1']), all, null), 'Made a new picture for “Sleepovers”; the others stay the same. Undo goes back to the illustrations.')
   assert.match(picturesReply(d, new Set(['ways/1']), all, null), /for “Pet sitting with familiar faces\.” and “Sleepovers”;/)
 })
+
+test('the business name never reaches a picture prompt, so no fake signs get painted', () => {
+  const d = siteDoc()
+  d.page.sections[0].photo = 'A steaming bowl at Biscuit House, warm light'
+  d.page.sections[1].items[1].body = 'Biscuit house visits with food and play.'
+  const slots = imageSlots(d)
+  for (const s of slots) assert.doesNotMatch(s.prompt, /biscuit house/i, s.prompt)
+  assert.equal(slots[0].prompt, 'A steaming bowl at, warm light')
+  assert.match(slots[2].prompt, /^House visits: visits with food and play\. For Pet sitting$/)
+})
