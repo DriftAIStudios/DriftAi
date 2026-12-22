@@ -1,5 +1,5 @@
 import {Suspense, lazy, useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {ArrowUp, ArrowUpRight, Check, ChevronDown, Download, Pencil, X, Undo2, Redo2, Square, Maximize2, Minimize2, Monitor, Smartphone, Tablet, MessageCircle, Eye, Laptop} from 'lucide-react'
+import {ArrowUp, ArrowUpRight, Check, ChevronDown, Download, Pencil, X, Undo2, Redo2, Square, Maximize2, Minimize2, Monitor, Smartphone, Tablet, MessageCircle, Eye, Laptop, ExternalLink} from 'lucide-react'
 import {fields, siteHTML, templates, thumbnail} from './siteTemplates'
 import {respond, type Page} from './siteChat'
 import DriftLogo from './DriftLogo'
@@ -136,6 +136,23 @@ function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcom
     return ()=>observer.disconnect()
   },[])
   const scale=width&&space?Math.min(1,space/width):1
+  // "Open full site": a small page of ours that shows the draft full size in its own tab.
+  // The draft stays inside the same sandboxed frame as here (AI pages are untrusted), so it
+  // never runs on Drift's own origin.
+  const sandbox=current?.ai?'allow-scripts':''
+  const [full,setFull]=useState('')
+  useEffect(()=>{
+    if(!url){setFull('');return}
+    const title=(nameOf(current)||'Website').replace(/[<>&"]/g,'')
+    const src=(url+(current?.anchor||'')).replace(/"/g,'%22')
+    const page='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+      +'<title>'+title+' · Drift preview</title><style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;border:0;width:100%;height:100%}</style>'
+      +'<iframe title="'+title+'" sandbox="'+sandbox+'" src="'+src+'"></iframe></html>'
+    const u=URL.createObjectURL(new Blob([page],{type:'text/html;charset=utf-8'}))
+    setFull(u)
+    // Long enough for a tab opened from it to load; the draft's own URL lives as long as the chat.
+    return ()=>{const old=u;window.setTimeout(()=>URL.revokeObjectURL(old),60000)}
+  },[url,sandbox,current])
   const Device=width===390?Smartphone:width===768?Tablet:width?Monitor:Laptop
   const name=nameOf(current)
   const file=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'website'
@@ -148,6 +165,7 @@ function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcom
         </select><ChevronDown size={14}/>
       </label>
       <div className="talk-tools">
+        {full&&!busy&&<a className="talk-open" href={full} target="_blank" rel="noopener noreferrer" aria-label="Open full site in a new tab" title="See the whole site full size in a new tab"><ExternalLink size={16}/><span>Open full site</span></a>}
         {url&&!busy&&<a download={'drift-'+file+'-v'+current?.id+'.html'} href={url} aria-label="Export HTML" title="Download this draft as an HTML file"><Download size={16}/><span>Export HTML</span></a>}
         <button className="talk-expand" onClick={toggle} aria-label={large?'Shrink preview':'Enlarge preview'} title={large?'Shrink preview':'Enlarge preview'}>
           {large?<Minimize2 size={17}/>:<Maximize2 size={17}/>}

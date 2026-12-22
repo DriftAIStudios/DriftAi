@@ -43,6 +43,8 @@ body:has(dialog.talk[open]){overflow:hidden}
 #root .talk-tools :is(button,a),#root .talk-switch button{display:inline-flex;gap:8px;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:12px;color:var(--ink);font-size:14px;text-decoration:none;font-weight:550}
 #root .talk-tools a{padding:0 12px;background:var(--ink);color:var(--bg);margin-right:4px}
 #root .talk-tools a:hover{background:var(--petal)}
+#root .talk-tools a.talk-open{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line,currentColor)}
+#root .talk-tools a.talk-open:hover{background:var(--raised)}
 #root .talk-tools button:enabled:hover{background:var(--raised)}
 #root .talk-switch,#root .talk-latest{display:none}
 #root .talk-feed{grid-area:log;padding:22px clamp(16px,1.6vw,30px) 10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
