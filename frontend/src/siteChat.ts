@@ -179,7 +179,10 @@ function create(message:string,hasDraft:boolean):Page|string|undefined{
   if(extra!==undefined||/\b(?:called|named)$/i.test(subject))return 'Please specify one business name.'
   if(hasDraft&&/\b(?:(?:web ?)?site|page|portfolio) (?!for |about |with |in )/i.test(subject))return
   const [title,style]=(raw??'').split(/,?\s+(?:with|in) (?:a |an )?(?=\w+ (?:theme|palette|mode|colou?rs?)\b)/i)
-  const name=unquote(title)
+  // A whole description often follows the name ("called Wren & Fern on Mill Lane. We make…"):
+  // the name ends at the first sentence break or comma, or before "on/at Mill Lane".
+  const name=unquote(title.split(/(?<!\b(?:St|Mr|Mrs|Ms|Dr))[.!?](?:\s|$)|,\s|\s+[-–]\s+/)[0]
+    .replace(/\s+(?:on|at|in)\s+(?:the\s+)?[A-Z][\w'’ ]*?\b(?:Street|St|Lane|Ln|Road|Rd|Avenue|Ave|Way|Drive|Dr|Square|Place|Boulevard|Blvd|Row|Market|Mall)\b.*$/,'').trim())
   if(raw!==undefined&&!name.trim())return 'Please specify a business name.'
   if(name.length>60)return 'Use a shorter name, up to 60 characters.'
   const look=subject+' '+(style??'')

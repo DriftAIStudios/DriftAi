@@ -29,6 +29,9 @@ Do not reuse a fixed template. Good drafts:
   sourced", ingredients they didn't name) and no made-up policies (bookings, walk-ins, delivery,
   why they close on a day); describe what they gave in vivid words instead; leave out a
   section rather than fill it with guesses;
+- never mention a form, online booking, ordering or payment the page doesn't have, even if the
+  person asked for one: say how to reach them with what they gave (or invite them to visit) and
+  note in "assumptions" that a working form isn't part of a static draft;
 - faq: only questions the person's own words answer (hours, takeaway, where), answered with
   their words; never answer with a policy they didn't state;
 - pick the palette and type for the mood the person described, and vary layouts between

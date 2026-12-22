@@ -75,3 +75,16 @@ test('layout: one price per card, even grids, no stray links, the real offer ins
   assert.ok(!html.includes('>Next</a>'), 'a link that only jumps to the next section is dropped')
   assert.ok(html.includes('>Book</a>'), 'a link to the contact section stays')
 })
+
+test('questions never offer a form or online ordering, and drafts never mention one', async () => {
+  const { parseBuilderTurn, normalizeTurnShape } = await import('../../src/intelligence/site/document.ts')
+  const { SITE_SYSTEM_PROMPT } = await import('../../src/intelligence/site/prompt.ts')
+  const { ASK_FIRST } = await import('../../src/intelligence/site/builder.ts')
+  const t: any = { kind: 'clarify', question: 'A few quick questions:', questions: [{ ask: 'How would you like customers to contact you?', options: ['Phone number', 'Email address', 'Contact form on the site', 'Order online', 'Social media links'] }] }
+  normalizeTurnShape(t)
+  const r: any = parseBuilderTurn(t)
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.turn.questions[0].options, ['Phone number', 'Email address', 'Social media links'])
+  assert.match(SITE_SYSTEM_PROMPT, /never mention a form, online booking, ordering or payment the page doesn't have/)
+  assert.match(ASK_FIRST, /never offer an answer it cannot do, such as a contact or booking form/)
+})

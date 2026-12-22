@@ -354,6 +354,8 @@ export function dataIssues(doc: SiteDocument, constraints: ReadonlyArray<Constra
 const STREET_RE = /\b\d{1,5}[a-z]?,?\s+(?:[A-Z][A-Za-z'’-]+\s+){1,3}(?:Street|St|Road|Rd|Avenue|Ave|Lane|Ln|Way|Drive|Dr|Place|Pl|Square|Sq|Boulevard|Blvd|Court|Ct|Terrace|Close|Crescent|Row|Parade|Hill|Walk|Gardens|Grove|Mews|Yard|Arcade|Highway|Hwy|Parkway|Pkwy)\b\.?/
 const POSTCODE_RE = /\b[A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2}\b/
 
+const STATIC_CANT = /\b(?:forms?|online (?:booking|ordering|orders|payments?|checkout|store|shop)|book(?:ing)? online|order online|pay online|checkout|live chat|chat ?bot)\b/i
+
 export const QUESTION_LIMITS = { count: 4, ask: 140, options: 5, option: 48 } as const
 
 function parseQuestions(v: unknown, issues: Issue[]): Question[] {
@@ -373,7 +375,9 @@ function parseQuestions(v: unknown, issues: Issue[]): Question[] {
       issues.push(`${path}.options: up to ${QUESTION_LIMITS.options} short answers`)
       return
     }
-    if (ask) out.push({ ask, options: [...new Set((opts as string[]).map(o => o.trim()))] })
+    // Answers a static draft can't deliver (a working form, online ordering) are dropped, so the
+    // person never picks one and gets a page that only talks about it.
+    if (ask) out.push({ ask, options: [...new Set((opts as string[]).map(o => o.trim()))].filter(o => !STATIC_CANT.test(o)) })
   })
   return out
 }

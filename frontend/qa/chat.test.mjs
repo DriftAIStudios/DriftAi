@@ -174,3 +174,11 @@ test('recent chat lines are sent oldest first, without notes results and inside 
   assert.deepEqual(recentTurns(long).map(t => t.text), ['line 14', 'line 15', 'line 16', 'line 17', 'line 18', 'line 19'])
   assert.deepEqual(recentTurns([]), [])
 })
+test('a whole description after the name keeps only the name',()=>{
+  const flower=respond('Make a website for a flower shop called Wren & Fern on Mill Lane. We make hand-tied bouquets, wedding flowers, and a weekly flower subscription. Bouquets start at $35. Open Wednesday to Saturday, 9am to 5pm. Same-day local delivery on orders before noon.')
+  assert.equal(flower.page?.copy.name,'Wren & Fern')
+  const ramen=respond('Make a website for a ramen shop called Saltmarsh Noodle Bar on Harbor Street. We serve shoyu ramen and pork gyoza.')
+  assert.equal(ramen.page?.copy.name,'Saltmarsh Noodle Bar')
+  assert.equal(respond('Build a website for a bakery called St. Clair Bakes').page?.copy.name,'St. Clair Bakes')
+  assert.equal(respond('Build a website for a florist called Petal, Stem and Leaf').page?.copy.name,'Petal')
+})
