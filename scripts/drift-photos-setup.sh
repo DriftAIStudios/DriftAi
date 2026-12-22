@@ -117,12 +117,14 @@ else
   echo "  Open https://dash.cloudflare.com/$ACCOUNT/workers/plans"
   echo "  On Workers Free, going over the daily allowance just fails. You can't be billed."
   ask_yes "Does that page say your plan is Workers Free?" || die "Stopped: Drift only uses the free plan. Nothing was changed."
-  printf '%s %s\n' "$ACCOUNT" "$(date +%Y-%m-%d)" >"$PLAN_FILE"
+  SAVED_DATE="$(date +%Y-%m-%d)"
+  printf '%s %s\n' "$ACCOUNT" "$SAVED_DATE" >"$PLAN_FILE"
 fi
 
 bold "Connecting the free picture AI"
 node "$WORK/cf.mjs" connect "$ACCOUNT" "$PROJECT" || exit 1
-EXPIRES="$(node -p "new Date(Date.now() + $REVIEW_DAYS * 864e5).toISOString().slice(0, 10) + 'T00:00:00Z'")"
+# Counted from the day you confirmed the plan, not from today, so reruns can't extend it.
+EXPIRES="$(node -p "new Date(Date.parse(process.argv[1] + 'T00:00:00Z') + $REVIEW_DAYS * 864e5).toISOString().slice(0, 10) + 'T00:00:00Z'" "$SAVED_DATE")"
 put DRIFT_CLOUD_FREE_PLAN_VERIFIED true
 put DRIFT_CLOUD_POLICY_EXPIRES_AT "$EXPIRES"
 put DRIFT_FREE_IMAGES_ENABLED true
