@@ -48,6 +48,10 @@ test('the first message asks; answers, "just build it" and small models build', 
 
 test('the instructions forbid invented facts, generic slogans and prices in tags', () => {
   assert.match(SITE_SYSTEM_PROMPT, /never invent facts: no street addresses/)
+  // Live 2026-12-22 (ramen bar): "18-hour broth", "walk-in only", "closed Mondays so our team can rest".
+  assert.match(SITE_SYSTEM_PROMPT, /no made-up\s+methods or claims/)
+  assert.match(SITE_SYSTEM_PROMPT, /no made-up policies \(bookings, walk-ins/)
+  assert.match(SITE_SYSTEM_PROMPT, /faq: only questions the person's own words answer/)
   assert.match(SITE_SYSTEM_PROMPT, /never a price/)
   assert.match(SITE_SYSTEM_PROMPT, /"link" only to the hero and the final call to action/)
 })

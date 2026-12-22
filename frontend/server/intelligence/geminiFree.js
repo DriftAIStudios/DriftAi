@@ -103,6 +103,9 @@ export async function handleGeminiChat(request, env, deps = {}) {
     contents: rest.messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
     generationConfig: { maxOutputTokens: OUTPUT_CAP[rest.task], temperature: rest.task === 'site' ? 0.6 : 0.4 },
   }
+  // JSON mode: Google returns syntactically valid JSON, so a draft can't fail on a stray bracket
+  // (live 2026-12-22: the sections list closed early and the whole build failed).
+  if (rest.task === 'site') payload.generationConfig.responseMimeType = 'application/json'
 
   const doFetch = deps.fetch ?? fetch
   const ctrl = new AbortController()

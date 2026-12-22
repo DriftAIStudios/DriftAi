@@ -48,6 +48,7 @@ test('Google backup: one call, key in a header (never the URL), roles mapped, th
   assert.deepEqual(sent.contents.map((c: { role: string }) => c.role), ['user', 'model', 'user'])
   assert.match(sent.systemInstruction.parts[0].text, /Never invent prices/)
   assert.ok(sent.generationConfig.maxOutputTokens <= 6000)
+  assert.equal(sent.generationConfig.responseMimeType, 'application/json', 'site turns use JSON mode so a stray bracket cannot break a draft')
   assert.ok(!JSON.stringify(sent).includes('system":'), 'no browser-supplied system text')
 })
 

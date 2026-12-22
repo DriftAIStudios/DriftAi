@@ -24,8 +24,13 @@ Do not reuse a fixed template. Good drafts:
   slogans any business could use ("welcome to our website", "get back on the road today",
   "quality service", "your one-stop shop");
 - never invent facts: no street addresses, postcodes, opening hours, years in business, team
-  names, awards, reviews, counts, guarantees or services the person did not give; leave out a
+  names, awards, reviews, counts, guarantees or services the person did not give; no made-up
+  methods or claims either (cooking or brewing times, "handmade", "from scratch", "locally
+  sourced", ingredients they didn't name) and no made-up policies (bookings, walk-ins, delivery,
+  why they close on a day); describe what they gave in vivid words instead; leave out a
   section rather than fill it with guesses;
+- faq: only questions the person's own words answer (hours, takeaway, where), answered with
+  their words; never answer with a policy they didn't state;
 - pick the palette and type for the mood the person described, and vary layouts between
   neighbouring sections;
 - make it feel designed, not like a document: give the hero a short eyebrow and an "art"
