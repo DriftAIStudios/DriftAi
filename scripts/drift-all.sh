@@ -39,7 +39,7 @@ while IFS= read -r gitdir; do
   else
     echo "  ✓ $repo matches GitHub"
   fi
-done < <(find "$HOME" -maxdepth 4 -type d -name .git -not -path "*/Library/*" -not -path "*/node_modules/*" 2>/dev/null)
+done < <(find "$HOME" -maxdepth 4 \( -name Library -o -name node_modules -o -name .Trash \) -prune -o -type d -name .git -print 2>/dev/null)
 
 PRINT="$(printf '%s' "$REPORT" | shasum -a 256 | cut -c1-16)"
 if [ "${1:-}" = "--remember" ]; then
