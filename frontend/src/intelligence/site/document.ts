@@ -321,57 +321,103 @@ export function allText(doc: SiteDocument): string[] {
  */
 const FAQ_STOP = new Set(['yes', 'just', 'our', 'your', 'you', 'the', 'and', 'for', 'with', 'are', 'can', 'all', 'any', 'during', 'from', 'this', 'that', 'have', 'will', 'also', 'about', 'there', 'their', 'them', 'what', 'when', 'where', 'which', 'who', 'how', 'not', 'but', 'get', 'may', 'more', 'some', 'very', 'each', 'every', 'other', 'into', 'over', 'out', 'both', 'yet', 'here', 'need', 'please', 'than', 'then', 'they', 'its', 'were', 'was', 'been', 'being', 'has', 'had', 'does', 'did', 'too', 'only', 'one', 'off'])
 const faqWords = (t: string) => t.toLowerCase().replace(/(\d)([a-z])/g, '$1 $2').replace(/[^a-z0-9]+/g, ' ').split(' ')
-  .filter(w => /^\d+$/.test(w) || (w.length >= 3 && !FAQ_STOP.has(w))).map(w => w.replace(/(?<=..)s$/, ''))
+  .filter(w => /^\d+$/.test(w) || (w.length >= 3 && !FAQ_STOP.has(w))).map(w => w.replace(/(?<=.)ies$/, 'y').replace(/(?<=..)s$/, ''))
 
 /** Models answer FAQs with policies the person never stated ("No, just walk in", "We service all
- *  mountain bikes"). Keep an answer only when most of its words come from what the person wrote;
- *  an FAQ left with no answers is dropped. Returns a note for each answer left out. */
+ *  mountain bikes") or tack an extra claim onto a true answer ("on Elm Road, easy to find with
+ *  plenty of parking"). Each answer is cut to what the person wrote: a clause after a comma, a
+ *  semicolon or "and" with none of their words goes, then a sentence goes unless most of its words
+ *  are theirs. An answer with nothing left is dropped, and an FAQ with no answers left goes too. */
 export function keepSupportedFaq(doc: SiteDocument, supplied: string): string[] {
   const said = new Set(faqWords(supplied))
-  const supported = (body: string | undefined) => {
-    const w = faqWords(body ?? '')
-    return w.length > 0 && w.filter(x => said.has(x)).length * 2 >= w.length
+  const mostlySaid = (w: string[]) => w.filter(x => said.has(x)).length * 2 >= w.length
+  const trimClauses = (sentence: string) => {
+    const end = sentence.match(/[.!?]+\s*$/)?.[0] ?? ''
+    const parts = sentence.slice(0, sentence.length - end.length).split(/(,\s+|;\s+|\s+and\s+)/)
+    let out = parts[0]
+    for (let i = 1; i < parts.length; i += 2) {
+      const w = faqWords(parts[i + 1])
+      if (w.length && !w.some(x => said.has(x))) continue
+      out += parts[i] + parts[i + 1]
+    }
+    return out + end.trim()
   }
-  const emptied = doc.page.sections.filter(sec => sec.kind === 'faq' && sec.items && !sec.items.some(it => supported(it.body)))
+  /** The answer cut to what the person said, or '' when none of it is theirs. */
+  const cut = (body: string | undefined) => {
+    const kept: string[] = []
+    let backed = false
+    for (const raw of (body ?? '').trim().split(/(?<=[.!?])\s+/)) {
+      const s = trimClauses(raw)
+      const w = faqWords(s)
+      if (!w.length) { kept.push(s); continue }
+      if (!mostlySaid(w)) continue
+      kept.push(s)
+      backed = true
+    }
+    return backed ? kept.join(' ') : ''
+  }
+  const emptied = doc.page.sections.filter(sec => sec.kind === 'faq' && sec.items && !sec.items.some(it => cut(it.body)))
   // An FAQ with nothing left goes, unless the page would then be too short; then it stays as it was.
   const canDrop = doc.page.sections.length - emptied.length >= LIMITS.minSections
   let dropped = 0
+  let trimmed = 0
   for (const sec of doc.page.sections) {
     if (sec.kind !== 'faq' || !sec.items || (emptied.includes(sec) && !canDrop)) continue
-    const kept = sec.items.filter(it => supported(it.body))
-    dropped += sec.items.length - kept.length
+    const kept = []
+    for (const it of sec.items) {
+      const body = cut(it.body)
+      if (!body) { dropped++; continue }
+      if (body !== it.body.trim()) trimmed++
+      kept.push({ ...it, body })
+    }
     sec.items = kept
   }
   if (canDrop) doc.page.sections = doc.page.sections.filter(sec => !emptied.includes(sec))
-  return dropped ? [`Left out ${dropped} FAQ answer(s) that weren't in your own words.`] : []
+  const notes: string[] = []
+  if (dropped) notes.push(`Left out ${dropped} FAQ answer(s) that weren't in your own words.`)
+  if (trimmed) notes.push(`Cut ${trimmed} FAQ answer(s) back to what you told me.`)
+  return notes
 }
 
-const BOAST = /^(?:fast|faster|quick|speedy|expert|precise|professional|premium|best|top[- ]quality|world[- ]class)\s+(?=\S)/i
+const BOAST = /^(?:fast|faster|quick|speedy|expert|experienced|skilled|certified|trusted|gentle|precise|professional|premium|best|top[- ]quality|world[- ]class|award[- ]winning)\s+(?=\S)/i
+/** Claims that are puffery wherever they sit in a sentence ("with premium shampoo"). */
+const PUFF = /\b(an?\s+)?(premium|professional|expert|experienced|certified|precise|world[- ]class|top[- ]quality|award[- ]winning|state[- ]of[- ]the[- ]art)\s+(?=([a-z]))/gi
 const undash = (t: string) => t.replace(/^\s*\u2014\s*/, '').replace(/\s*\u2014\s*$/, '').replace(/\s*\u2014\s*/g, ', ').replace(/,\s*,/g, ',')
 
 /** Copy rules a model keeps slipping on, fixed in place: no em dashes anywhere on the page
- *  ("Just stop by, no phone needed"), and no boast word leading a short label ("Fast flat-tyre
- *  fixes" becomes "Flat-tyre fixes") unless the person used that word themselves. */
+ *  ("Just stop by, no phone needed"), no boast word leading a label or sentence ("Fast flat-tyre
+ *  fixes" becomes "Flat-tyre fixes") and no puffery inside one ("with premium shampoo" becomes
+ *  "with shampoo"), unless the person used that word themselves. */
 export function tidyCopy(doc: SiteDocument, supplied: string): void {
   const said = supplied.toLowerCase()
+  const unpuff = (t: string) => {
+    const out = t.replace(PUFF, (m, art: string | undefined, word: string, next: string) => {
+      if (said.includes(word.toLowerCase())) return m
+      if (!art) return ''
+      const an = /[aeiou]/i.test(next) ? 'an ' : 'a '
+      return art[0] === 'A' ? 'A' + an.slice(1) : an
+    })
+    // A dropped word that opened a sentence leaves the next one in lower case.
+    return out === t ? t : out.replace(/(^|[.!?]\s+)([a-z])/g, (_, lead: string, c: string) => lead + c.toUpperCase())
+  }
   const label = (t: string) => {
     const m = t.match(BOAST)
-    if (!m || said.includes(m[0].trim().toLowerCase())) return undash(t)
-    const rest = undash(t.slice(m[0].length))
+    if (!m || said.includes(m[0].trim().toLowerCase())) return unpuff(undash(t))
+    const rest = unpuff(undash(t.slice(m[0].length)))
     return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : t
   }
   doc.page.title = undash(doc.page.title)
-  doc.page.description = undash(doc.page.description)
+  doc.page.description = label(doc.page.description)
   if (doc.highlights) doc.highlights = doc.highlights.map(label)
   for (const x of doc.page.sections) {
     x.heading = label(x.heading)
     if (x.eyebrow) x.eyebrow = label(x.eyebrow)
-    if (x.body) x.body = undash(x.body)
+    if (x.body) x.body = label(x.body)
     if (x.photo) x.photo = undash(x.photo)
     if (x.link) x.link.label = label(x.link.label)
     for (const it of x.items ?? []) {
       it.title = label(it.title)
-      it.body = undash(it.body)
+      it.body = label(it.body)
       if (it.tag) it.tag = label(it.tag)
     }
   }

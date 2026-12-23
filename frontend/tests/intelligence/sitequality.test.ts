@@ -151,3 +151,42 @@ test('em dashes and leading boast words are tidied out of the copy', async () =>
   tidyCopy(q, 'We do quick fixes for commuters.')
   assert.deepEqual(q.highlights, ['Quick fixes'])
 })
+
+// From the live Muddy Paws test: a true answer with an invented claim tacked on, and puffery mid-sentence.
+const dogSaid = "Make a website for a dog grooming salon called Muddy Paws on Elm Road. We offer full grooms, bath and brush, nail trims, and puppy's first groom. A full groom for a small dog is $55. Open Tuesday to Saturday, 9am to 4pm. Call us on 555-0142 to book."
+
+test('an FAQ answer is cut back to what the person said, not dropped whole', async () => {
+  const { keepSupportedFaq } = await import('../../src/intelligence/site/document.ts')
+  const d = spokeDoc()
+  d.page.sections.find(s => s.kind === 'faq')!.items = [
+    { title: 'Where are you located?', body: 'Muddy Paws is on Elm Road, easy to find with plenty of parking.' },
+    { title: 'Do you groom puppies?', body: 'Yes, we offer a special first\u2011groom for puppies to get them comfortable with grooming.' },
+    { title: 'What are your opening hours?', body: 'We are open Tuesday to Saturday, 9 am \u2013 4 pm. We also have a comfy waiting lounge with free coffee.' },
+    { title: 'How can I book an appointment?', body: 'Call us at 555\u20110142 to reserve a time.' }]
+  const notes = keepSupportedFaq(d, dogSaid)
+  const bodies = d.page.sections.find(s => s.kind === 'faq')!.items!.map(i => i.body)
+  assert.deepEqual(bodies, [
+    'Muddy Paws is on Elm Road.',
+    'Yes, we offer a special first\u2011groom for puppies to get them comfortable with grooming.',
+    'We are open Tuesday to Saturday, 9 am \u2013 4 pm.',
+    'Call us at 555\u20110142 to reserve a time.'])
+  assert.deepEqual(notes, ['Cut 2 FAQ answer(s) back to what you told me.'])
+})
+
+test('puffery goes from labels and sentences unless the person used the word', async () => {
+  const { tidyCopy } = await import('../../src/intelligence/site/document.ts')
+  const d = spokeDoc()
+  d.highlights = ['Experienced groomers on Elm Road', 'Gentle grooming for every breed']
+  d.page.description = 'Professional dog grooming on Elm Road. Premium shampoo for every coat.'
+  d.page.sections[1].items![1].body = 'A thorough bath with premium shampoo and an expert trim.'
+  d.page.sections[1].items![0].body = 'Precise nail trimming to keep paws comfortable.'
+  tidyCopy(d, dogSaid)
+  assert.deepEqual(d.highlights, ['Groomers on Elm Road', 'Grooming for every breed'])
+  assert.equal(d.page.description, 'Dog grooming on Elm Road. Shampoo for every coat.')
+  assert.equal(d.page.sections[1].items![1].body, 'A thorough bath with shampoo and a trim.')
+  assert.equal(d.page.sections[1].items![0].body, 'Nail trimming to keep paws comfortable.')
+  const own = spokeDoc()
+  own.page.description = 'A premium salon.'
+  tidyCopy(own, 'We are a premium salon.')
+  assert.equal(own.page.description, 'A premium salon.')
+})
