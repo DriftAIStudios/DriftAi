@@ -242,3 +242,35 @@ test('invented staff, vague promises, praise-only highlights and stray badges ar
   tidyCopy(own, 'Our tailors finish alterations quickly.')
   assert.equal(own.page.sections.find(s => s.kind === 'steps')!.items![0].body, 'Our tailors finish it quickly.')
 })
+
+const bookSaid = "Make a website for Harbor Lane Books, a used bookshop at 14 Harbor Lane in Portsmouth. We buy and sell secondhand books, mostly fiction, local history and kids' books. Open Tuesday to Sunday, 10am to 6pm. Saturday story time for kids at 11am. Trade-in credit is 25% of the cover price."
+
+test('an added state, extra list items, curated shelves, invented settings and no-phone claims are tidied out', async () => {
+  const { tidyCopy } = await import('../../src/intelligence/site/document.ts')
+  const d = spokeDoc()
+  const hero = d.page.sections[0]
+  hero.eyebrow = 'Portsmouth, New Hampshire'
+  const svc = d.page.sections[1]
+  svc.body = 'Explore our curated secondhand shelves or bring in your own books for store credit.'
+  const items = svc.items!
+  items[0].body = 'Browse our ever-changing selection of used novels, classic literature, and contemporary stories.'
+  items[1].body = 'Discover regional histories, archives, and Portsmouth stories collected from our community.'
+  const last = d.page.sections[d.page.sections.length - 1]
+  last.body = 'We invite you to visit us in person at 14 Harbor Lane, Portsmouth. Open Tuesday to Sunday, 10am to 6pm. No online orders or phone calls needed, just drop by the shop.'
+  const steps = d.page.sections.find(s => s.kind === 'steps')!.items!
+  steps[0].body = 'Join us every Saturday at 11am for kids\' story time in a cozy corner.'
+  tidyCopy(d, bookSaid)
+  assert.equal(hero.eyebrow, 'Portsmouth')
+  assert.equal(svc.body, 'Explore our secondhand shelves or bring in your own books for store credit.')
+  assert.equal(items[0].body, 'Browse our selection of used novels.')
+  assert.equal(items[1].body, 'Discover regional histories and Portsmouth stories.')
+  assert.equal(last.body, 'We invite you to visit us in person at 14 Harbor Lane, Portsmouth. Open Tuesday to Sunday, 10am to 6pm.')
+  assert.equal(steps[0].body, 'Join us every Saturday at 11am for kids\' story time.')
+  // The person's own list, state and words stay.
+  const own = spokeDoc()
+  own.page.sections[0].eyebrow = 'Portsmouth, New Hampshire'
+  own.page.sections[1].body = 'We sell fiction, local history, and kids\' books. No phone orders, just walk in.'
+  tidyCopy(own, 'A bookshop in Portsmouth, New Hampshire selling fiction, local history and kids books. No phone orders, just walk in.')
+  assert.equal(own.page.sections[0].eyebrow, 'Portsmouth, New Hampshire')
+  assert.equal(own.page.sections[1].body, 'We sell fiction, local history, and kids\' books. No phone orders, just walk in.')
+})

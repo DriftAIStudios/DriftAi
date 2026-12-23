@@ -381,12 +381,22 @@ export function keepSupportedFaq(doc: SiteDocument, supplied: string): string[] 
 
 const BOAST = /^(?:fast|faster|quick|speedy|expert|experienced|skilled|certified|trusted|gentle|precise|precision|meticulous|professional|premium|best|top[- ]quality|world[- ]class|award[- ]winning)\s+(?=\S)/i
 /** Claims that are puffery wherever they sit in a sentence ("with premium shampoo"). */
-const PUFF = /\b(an?\s+)?(premium|professional|expert|experienced|skilled|talented|certified|precise|meticulous|world[- ]class|top[- ]quality|award[- ]winning|state[- ]of[- ]the[- ]art)\s+(?=([a-z]))/gi
+const PUFF = /\b(an?\s+)?(premium|professional|expert|experienced|skilled|talented|certified|precise|meticulous|world[- ]class|top[- ]quality|award[- ]winning|state[- ]of[- ]the[- ]art|carefully curated|curated|hand[- ]picked|ever[- ]changing)\s+(?=([a-z]))/gi
 /** Vague promises tacked onto the end of a clause ("complete the work with precision"). */
 const PROMISE = /,?\s+(?:with (?:precision|care and precision|expert care|expertise)|quickly and (?:discreetly|reliably|efficiently)|quickly|discreetly|flawlessly|perfectly|to perfection)(?=\s*(?:[.,;!?]|$))/gi
 /** Staff the model invents ("Our skilled seamstresses complete..."). Only plural nouns, so the
  *  verb after them still agrees once the phrase becomes "we". */
 const STAFF = /\b(our)\s+(?:[a-z-]+\s+){0,2}?(seamstresses|tailors|technicians|mechanics|groomers|stylists|barbers|chefs|cooks|bakers|baristas|experts|specialists|craftsmen|craftspeople|artisans|staff members|team members)\b/gi
+/** A state or country tacked onto a town the person named without one ("Portsmouth, New Hampshire"
+ *  when they only said Portsmouth, which could as well be in England). */
+const PLACE = /,\s*(?:Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|USA|U\.S\.A?\.?|United States|UK|U\.K\.|United Kingdom|England|Scotland|Wales|Ireland|Northern Ireland|Canada|Australia|New Zealand|AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)\b(?![a-z])/g
+/** Where stock came from, invented ("stories collected from our community"). */
+const SOURCE = /\s+(?:collected|sourced|gathered|hand[- ]?picked|donated|selected|chosen)\s+(?:from|by)\s+[^.,;!?]+/gi
+/** A setting the person never described ("story time in a cozy corner"). */
+const SETTING = /,?\s+in (?:a|our) (?:cozy|cosy|quiet|sunny|comfy|comfortable|welcoming|charming|friendly|relaxed|bright) (?:corner|nook|space|room|setting|spot|atmosphere|area)\b/gi
+/** A sentence ruling out ways to reach or buy ("No online orders or phone calls needed") that the
+ *  person never ruled out. */
+const NEGATIVE = /\b(?:no|without|don't|do not|never|not)\b[^.!?]*\b(?:phone|calls?|online|orders?|ordering|appointments?|bookings?|booking|reservations?|e-?mails?|website)\b/i
 /** Highlights that only praise ("Wedding dress perfection") say nothing the person gave. */
 const PRAISE = /\b(?:perfection|perfect|flawless|ultimate|unmatched|unbeatable|exceptional|superior|finest)\b/i
 const undash = (t: string) => t.replace(/^\s*\u2014\s*/, '').replace(/\s*\u2014\s*$/, '').replace(/\s*\u2014\s*/g, ', ').replace(/,\s*,/g, ',')
@@ -412,6 +422,9 @@ export function tidyCopy(doc: SiteDocument, supplied: string): void {
   const unclaim = (t: string) => {
     let out = t.replace(PROMISE, m => (said.includes(m.replace(/^,?\s+/, '').toLowerCase()) ? m : ''))
     out = out.replace(STAFF, (m, our: string, who: string) => (said.includes(who.toLowerCase()) ? m : our[0] === 'O' ? 'We' : 'we'))
+    out = out.replace(PLACE, m => (said.includes(m.replace(/^,\s*/, '').toLowerCase()) ? m : ''))
+    out = out.replace(SOURCE, m => (said.includes(m.trim().toLowerCase()) ? m : ''))
+    out = out.replace(SETTING, m => (said.includes(m.replace(/^,?\s+in (?:a|our) /i, '').toLowerCase()) ? m : ''))
     return out
   }
   const label = (t: string) => {
@@ -422,8 +435,32 @@ export function tidyCopy(doc: SiteDocument, supplied: string): void {
   }
   const saidWords = new Set(faqWords(supplied))
   const yours = (t: string) => faqWords(t).some(w => saidWords.has(w))
+  const mostlyYours = (t: string) => { const w = faqWords(t); return !w.length || w.filter(x => saidWords.has(x)).length * 2 > w.length }
+  /** A list in a sentence keeps its first item (it carries the verb) and the items that are mostly
+   *  the person's words: "used novels, classic literature, and contemporary stories" loses the two
+   *  the model added. */
+  const trimList = (sentence: string) => {
+    const end = sentence.match(/[.!?]+\s*$/)?.[0] ?? ''
+    const parts = sentence.slice(0, sentence.length - end.length).split(/,\s+/)
+    const last = parts[parts.length - 1].match(/^(and|or)\s+(.+)$/)
+    if (parts.length < 3 || !last) return sentence
+    const conj = last[1]
+    const items = [...parts.slice(0, -1), last[2]]
+    const kept = [items[0], ...items.slice(1).filter(mostlyYours)]
+    if (kept.length === items.length) return sentence
+    const body = kept.length === 1 ? kept[0] : kept.length === 2 ? `${kept[0]} ${conj} ${kept[1]}` : `${kept.slice(0, -1).join(', ')}, ${conj} ${kept[kept.length - 1]}`
+    return body + end.trim()
+  }
+  const negOk = NEGATIVE.test(supplied)
+  /** Running text: lists trimmed, and a sentence ruling out phones or online orders dropped unless
+   *  the person ruled them out (and unless it is the only sentence). */
+  const prose = (t: string) => {
+    const sentences = label(t).split(/(?<=[.!?])\s+/).map(trimList)
+    const kept = negOk ? sentences : sentences.filter(x => !NEGATIVE.test(x))
+    return (kept.length ? kept : sentences).join(' ')
+  }
   doc.page.title = undash(doc.page.title)
-  doc.page.description = label(doc.page.description)
+  doc.page.description = prose(doc.page.description)
   if (doc.highlights) {
     const hs = doc.highlights.map(label)
     const plain = hs.filter(h => { const w = h.match(PRAISE)?.[0]; return !w || said.includes(w.toLowerCase()) })
@@ -432,12 +469,12 @@ export function tidyCopy(doc: SiteDocument, supplied: string): void {
   for (const x of doc.page.sections) {
     x.heading = label(x.heading)
     if (x.eyebrow) x.eyebrow = label(x.eyebrow)
-    if (x.body) x.body = label(x.body)
+    if (x.body) x.body = prose(x.body)
     if (x.photo) x.photo = undash(x.photo)
     if (x.link) x.link.label = label(x.link.label)
     for (const it of x.items ?? []) {
       it.title = label(it.title)
-      it.body = label(it.body)
+      it.body = x.kind === 'faq' ? label(it.body) : prose(it.body)
       // A badge such as "Standard" or "Most popular" is a claim; keep it only if it is the person's.
       if (it.tag) { const tag = label(it.tag); if (yours(tag)) it.tag = tag; else delete it.tag }
     }
