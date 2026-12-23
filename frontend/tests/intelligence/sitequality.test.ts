@@ -190,3 +190,28 @@ test('puffery goes from labels and sentences unless the person used the word', a
   tidyCopy(own, 'We are a premium salon.')
   assert.equal(own.page.description, 'A premium salon.')
 })
+
+// From the live Needle & Hem test: both of the model's replies failed on shape alone.
+test('a layout name sent as the section type is put back; a banner without a headline gets one', () => {
+  const t: any = { kind: 'create', assumptions: [], document: { schemaVersion: 1, name: 'Needle & Hem', purpose: 'Clothing alterations shop', theme: { palette: 'ink', display: 'serif', density: 'airy', corners: 'soft' }, page: { id: 'home', title: 'Needle & Hem', description: 'Clothing alterations on Market Lane.', sections: [
+    { id: 'hero', kind: 'split', heading: 'Alterations on Market Lane', body: 'Hemming and more.' },
+    { id: 'services', kind: 'cards', heading: 'Our Alterations', items: [{ title: 'Trouser Hemming', body: 'Hems.', price: '$18' }, { title: 'Taking In', body: 'Fit.' }] },
+    { id: 'steps', kind: 'numbered', heading: 'How It Works', items: [{ title: 'Visit', body: 'Come in.' }, { title: 'Collect', body: 'Pick up.' }] },
+    { id: 'questions', kind: 'rows', heading: 'Questions', items: [{ title: 'When are you open?', body: 'Monday to Friday.' }] },
+    { id: 'visit-us', kind: 'centered', heading: 'Visit Needle & Hem', body: 'Call 555-0188.' }] } } }
+  const notes = normalizeTurnShape(t)
+  assert.deepEqual(t.document.page.sections.map((s: any) => `${s.kind}/${s.layout}`), ['hero/split', 'services/cards', 'steps/numbered', 'faq/rows', 'contact/centered'])
+  assert.ok(notes.includes('Fixed 5 section type(s) the model mixed up with their layouts.'))
+  assert.equal(parseBuilderTurn(t).ok, true)
+
+  const u: any = JSON.parse(JSON.stringify(t))
+  u.document.page.sections[0] = { id: 'hero', kind: 'hero', layout: 'split', eyebrow: 'Needle & Hem on Market Lane', body: 'Alterations.' }
+  normalizeTurnShape(u)
+  assert.equal(u.document.page.sections[0].heading, 'Needle & Hem on Market Lane')
+  assert.equal(u.document.page.sections[0].eyebrow, undefined)
+  assert.equal(parseBuilderTurn(u).ok, true)
+  const w: any = JSON.parse(JSON.stringify(t))
+  w.document.page.sections[0] = { id: 'hero', kind: 'hero', layout: 'split', body: 'Alterations.' }
+  normalizeTurnShape(w)
+  assert.equal(w.document.page.sections[0].heading, 'Needle & Hem')
+})

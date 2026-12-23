@@ -379,9 +379,9 @@ export function keepSupportedFaq(doc: SiteDocument, supplied: string): string[] 
   return notes
 }
 
-const BOAST = /^(?:fast|faster|quick|speedy|expert|experienced|skilled|certified|trusted|gentle|precise|professional|premium|best|top[- ]quality|world[- ]class|award[- ]winning)\s+(?=\S)/i
+const BOAST = /^(?:fast|faster|quick|speedy|expert|experienced|skilled|certified|trusted|gentle|precise|precision|meticulous|professional|premium|best|top[- ]quality|world[- ]class|award[- ]winning)\s+(?=\S)/i
 /** Claims that are puffery wherever they sit in a sentence ("with premium shampoo"). */
-const PUFF = /\b(an?\s+)?(premium|professional|expert|experienced|certified|precise|world[- ]class|top[- ]quality|award[- ]winning|state[- ]of[- ]the[- ]art)\s+(?=([a-z]))/gi
+const PUFF = /\b(an?\s+)?(premium|professional|expert|experienced|certified|precise|meticulous|world[- ]class|top[- ]quality|award[- ]winning|state[- ]of[- ]the[- ]art)\s+(?=([a-z]))/gi
 const undash = (t: string) => t.replace(/^\s*\u2014\s*/, '').replace(/\s*\u2014\s*$/, '').replace(/\s*\u2014\s*/g, ', ').replace(/,\s*,/g, ',')
 
 /** Copy rules a model keeps slipping on, fixed in place: no em dashes anywhere on the page
@@ -573,6 +573,31 @@ const OP_FIELDS = {
   setPhoto: ['op', 'targetId', 'item', 'value'],
 } as const satisfies Record<Edit['op'], readonly string[]>
 
+/** Layout names a model sometimes sends as the section type ("kind": "cards"). */
+const LAYOUT_NAMES = new Set(Object.values(KIND_RULES).flatMap(r => r.layouts))
+const ID_KINDS: [RegExp, SectionKind][] = [[/hero|banner|intro/, 'hero'], [/faq|question/, 'faq'], [/pric/, 'pricing'], [/step|how|process/, 'steps'], [/service|offer|menu|what/, 'services'], [/galler|photo|work/, 'gallery'], [/contact|visit|find|location|reach/, 'contact'], [/about|story|text/, 'text']]
+
+/** Puts the section type back when a model wrote a layout name there instead, judging by the
+ *  section's id, then its place and content. Returns true when it changed the type. */
+function fixKind(sec: Record<string, unknown>, i: number, total: number): boolean {
+  if ((SECTION_KINDS as readonly unknown[]).includes(sec.kind) || typeof sec.kind !== 'string' || !LAYOUT_NAMES.has(sec.kind)) return false
+  const layout = sec.kind
+  const id = typeof sec.id === 'string' ? sec.id.toLowerCase() : ''
+  const items = Array.isArray(sec.items) ? sec.items.filter(isObj) : []
+  const asks = items.length > 0 && items.every(it => typeof it.title === 'string' && it.title.trim().endsWith('?'))
+  let kind: SectionKind | undefined = i === 0 ? 'hero' : ID_KINDS.find(([re]) => re.test(id))?.[1]
+  if (!kind) {
+    if (layout === 'numbered') kind = 'steps'
+    else if (layout === 'calculator') kind = 'pricing'
+    else if (asks) kind = 'faq'
+    else if (items.length) kind = 'services'
+    else kind = i === total - 1 ? 'contact' : 'text'
+  }
+  sec.kind = kind
+  if (typeof sec.layout !== 'string') sec.layout = layout
+  return true
+}
+
 export function normalizeTurnShape(v: unknown): string[] {
   const notes: string[] = []
   if (!isObj(v)) return notes
@@ -617,6 +642,8 @@ export function normalizeTurnShape(v: unknown): string[] {
   }
   if (v.kind === 'create' && page && Array.isArray(page.sections)) {
     let secs = page.sections.filter(isObj) as Record<string, unknown>[]
+    const mixed = secs.filter((sec, i) => fixKind(sec, i, secs.length)).length
+    if (mixed) notes.push(`Fixed ${mixed} section type(s) the model mixed up with their layouts.`)
     const kept = secs.filter(sec => fixSection(sec) === 'keep')
     if (kept.length >= LIMITS.minSections && kept.length < secs.length) {
       notes.push(`Left out ${secs.length - kept.length} section(s) that were missing their content.`)
@@ -638,6 +665,19 @@ export function normalizeTurnShape(v: unknown): string[] {
     if (heroAt > 0) {
       secs.unshift(...secs.splice(heroAt, 1))
       notes.push('Moved the main banner to the top.')
+    }
+    // A banner sent without its headline: use its own short label line, else the business name.
+    const hero = secs[0]
+    if (hero?.kind === 'hero' && (typeof hero.heading !== 'string' || !hero.heading.trim())) {
+      const name = isObj(v.document) && typeof v.document.name === 'string' ? v.document.name.trim() : ''
+      if (typeof hero.eyebrow === 'string' && hero.eyebrow.trim()) {
+        hero.heading = hero.eyebrow.trim()
+        delete hero.eyebrow
+        notes.push('The main banner had no headline, so its small label line is used as the headline.')
+      } else if (name) {
+        hero.heading = name
+        notes.push('The main banner had no headline, so it uses the business name.')
+      }
     }
     const ids = secs.map(sec => sec.id).filter((x): x is string => typeof x === 'string')
     // A button goes to the contact section if there is one, otherwise to the last section that
