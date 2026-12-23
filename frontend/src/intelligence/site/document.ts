@@ -128,7 +128,7 @@ export function parseSection(v: unknown, path: string, issues: Issue[]): Section
     issues.push(`${path}: must be an object`)
     return undefined
   }
-  onlyKeys(v, ['id', 'kind', 'heading', 'body', 'layout', 'items', 'link', 'artwork', 'eyebrow', 'art', 'photo'], path, issues)
+  onlyKeys(v, SECTION_FIELDS, path, issues)
   const id = parseId(v, 'id', path, issues)
   const kind = oneOf(v, 'kind', SECTION_KINDS, path, issues)
   const heading = str(v, 'heading', path, LIMITS.maxHeading, issues)
@@ -435,10 +435,9 @@ export function tidyCopy(doc: SiteDocument, supplied: string): void {
   }
   const saidWords = new Set(faqWords(supplied))
   const yours = (t: string) => faqWords(t).some(w => saidWords.has(w))
-  const mostlyYours = (t: string) => { const w = faqWords(t); return !w.length || w.filter(x => saidWords.has(x)).length * 2 > w.length }
-  /** A list in a sentence keeps its first item (it carries the verb) and the items that are mostly
-   *  the person's words: "used novels, classic literature, and contemporary stories" loses the two
-   *  the model added. */
+  /** A list in a sentence keeps its first item (it carries the verb) and every item with any of the
+   *  person's words: "used novels, classic literature, and kids' books" loses only the one the model
+   *  added. An item with some of their words stays, so a real fact is never cut. */
   const trimList = (sentence: string) => {
     const end = sentence.match(/[.!?]+\s*$/)?.[0] ?? ''
     const parts = sentence.slice(0, sentence.length - end.length).split(/,\s+/)
@@ -446,7 +445,7 @@ export function tidyCopy(doc: SiteDocument, supplied: string): void {
     if (parts.length < 3 || !last) return sentence
     const conj = last[1]
     const items = [...parts.slice(0, -1), last[2]]
-    const kept = [items[0], ...items.slice(1).filter(mostlyYours)]
+    const kept = [items[0], ...items.slice(1).filter(x => !faqWords(x).length || yours(x))]
     if (kept.length === items.length) return sentence
     const body = kept.length === 1 ? kept[0] : kept.length === 2 ? `${kept[0]} ${conj} ${kept[1]}` : `${kept.slice(0, -1).join(', ')}, ${conj} ${kept[kept.length - 1]}`
     return body + end.trim()
@@ -631,6 +630,7 @@ const OP_FIELDS = {
   setPhoto: ['op', 'targetId', 'item', 'value'],
 } as const satisfies Record<Edit['op'], readonly string[]>
 
+const SECTION_FIELDS = ['id', 'kind', 'heading', 'body', 'layout', 'items', 'link', 'artwork', 'eyebrow', 'art', 'photo']
 /** Layout names a model sometimes sends as the section type ("kind": "cards"). */
 const LAYOUT_NAMES = new Set(Object.values(KIND_RULES).flatMap(r => r.layouts))
 const ID_KINDS: [RegExp, SectionKind][] = [[/hero|banner|intro/, 'hero'], [/faq|question/, 'faq'], [/pric/, 'pricing'], [/step|how|process/, 'steps'], [/service|offer|menu|what/, 'services'], [/galler|photo|work/, 'gallery'], [/contact|visit|find|location|reach/, 'contact'], [/about|story|text/, 'text']]
@@ -659,10 +659,20 @@ function fixKind(sec: Record<string, unknown>, i: number, total: number): boolea
 export function normalizeTurnShape(v: unknown): string[] {
   const notes: string[] = []
   if (!isObj(v)) return notes
+  let stray = 0
   const fixSection = (sec: Record<string, unknown>): 'keep' | 'drop' => {
     const kind = sec.kind as SectionKind
     const rule = KIND_RULES[kind]
     if (!rule) return 'keep'
+    // A field Drift doesn't use ("editorial": "editorial") is never shown, so it goes rather than
+    // failing the draft; when it names one of this section's layouts it is taken as the layout.
+    for (const k of Object.keys(sec)) {
+      if (SECTION_FIELDS.includes(k)) continue
+      const named = [k, sec[k]].find((x): x is string => typeof x === 'string' && rule.layouts.includes(x))
+      if (named && (typeof sec.layout !== 'string' || !rule.layouts.includes(sec.layout))) sec.layout = named
+      delete sec[k]
+      stray++
+    }
     if (rule.body === 'none' && 'body' in sec) delete sec.body
     if (rule.items === null && 'items' in sec) delete sec.items
     if (rule.link === 'none' && 'link' in sec) delete sec.link
@@ -703,6 +713,7 @@ export function normalizeTurnShape(v: unknown): string[] {
     const mixed = secs.filter((sec, i) => fixKind(sec, i, secs.length)).length
     if (mixed) notes.push(`Fixed ${mixed} section type(s) the model mixed up with their layouts.`)
     const kept = secs.filter(sec => fixSection(sec) === 'keep')
+    if (stray) notes.push(`Ignored ${stray} field(s) in the model's sections that Drift doesn't use.`)
     if (kept.length >= LIMITS.minSections && kept.length < secs.length) {
       notes.push(`Left out ${secs.length - kept.length} section(s) that were missing their content.`)
       secs = kept

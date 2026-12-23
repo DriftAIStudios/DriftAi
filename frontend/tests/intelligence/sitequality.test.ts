@@ -259,10 +259,17 @@ test('an added state, extra list items, curated shelves, invented settings and n
   last.body = 'We invite you to visit us in person at 14 Harbor Lane, Portsmouth. Open Tuesday to Sunday, 10am to 6pm. No online orders or phone calls needed, just drop by the shop.'
   const steps = d.page.sections.find(s => s.kind === 'steps')!.items!
   steps[0].body = 'Join us every Saturday at 11am for kids\' story time in a cozy corner.'
+  hero.body = "Secondhand fiction, local history, and kids' books for readers of all ages."
+  items[1].title = 'Kids'
+  const kids = { ...items[1], body: 'Find picture books, early readers, and stories for children and young readers.' }
+  items.push(kids)
   tidyCopy(d, bookSaid)
   assert.equal(hero.eyebrow, 'Portsmouth')
+  // A list item with any of the person's words stays: real facts are never cut.
+  assert.equal(hero.body, "Secondhand fiction, local history, and kids' books for readers of all ages.")
+  assert.equal(kids.body, 'Find picture books and stories for children and young readers.')
   assert.equal(svc.body, 'Explore our secondhand shelves or bring in your own books for store credit.')
-  assert.equal(items[0].body, 'Browse our selection of used novels.')
+  assert.equal(items[0].body, 'Browse our selection of used novels and contemporary stories.')
   assert.equal(items[1].body, 'Discover regional histories and Portsmouth stories.')
   assert.equal(last.body, 'We invite you to visit us in person at 14 Harbor Lane, Portsmouth. Open Tuesday to Sunday, 10am to 6pm.')
   assert.equal(steps[0].body, 'Join us every Saturday at 11am for kids\' story time.')
@@ -273,4 +280,18 @@ test('an added state, extra list items, curated shelves, invented settings and n
   tidyCopy(own, 'A bookshop in Portsmouth, New Hampshire selling fiction, local history and kids books. No phone orders, just walk in.')
   assert.equal(own.page.sections[0].eyebrow, 'Portsmouth, New Hampshire')
   assert.equal(own.page.sections[1].body, 'We sell fiction, local history, and kids\' books. No phone orders, just walk in.')
+})
+
+test('a stray field on a section is dropped instead of failing the draft, and a layout name in it is used', () => {
+  const t: any = { kind: 'create', assumptions: [], document: { schemaVersion: 1, name: 'Harbor Lane Books', purpose: 'Used bookshop', theme: { palette: 'warm', display: 'serif', density: 'airy', corners: 'soft' },
+    page: { id: 'home', title: 'Harbor Lane Books', description: 'A used bookshop.', sections: [
+      { id: 'hero', kind: 'hero', layout: 'split', heading: 'Harbor Lane Books', body: 'Secondhand books on Harbor Lane.' },
+      { id: 'hours', kind: 'text', editorial: 'editorial', mood: 'calm', heading: 'Open Tuesday to Sunday', body: '10am to 6pm.' },
+      { id: 'visit', kind: 'contact', layout: 'centered', heading: 'Visit us', body: 'At 14 Harbor Lane.' } ] } } }
+  const notes = normalizeTurnShape(t)
+  const sec = t.document.page.sections[1]
+  assert.equal('editorial' in sec || 'mood' in sec, false)
+  assert.ok(notes.some((n: string) => /Ignored 2 field/.test(n)))
+  const r: any = parseBuilderTurn(t)
+  assert.equal(r.ok, true, JSON.stringify(!r.ok && r.issues))
 })
