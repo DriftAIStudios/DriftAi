@@ -1,0 +1,38 @@
+name: Backup DriftAI to original account
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: driftai-backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    if: github.repository == 'DriftAIStudios/DriftAI' && vars.BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BACKUP_TOKEN: ${{ secrets.BACKUP_TOKEN }}
+    steps:
+      - name: Copy branches and tags without deletion or force
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$BACKUP_TOKEN" || { echo "BACKUP_TOKEN is not configured"; exit 1; }
+          git clone --bare https://github.com/DriftAIStudios/DriftAI.git source.git
+          cd source.git
+          cat > "$RUNNER_TEMP/askpass" <<'SCRIPT'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "$BACKUP_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          SCRIPT
+          chmod 700 "$RUNNER_TEMP/askpass"
+          export GIT_ASKPASS="$RUNNER_TEMP/askpass" GIT_TERMINAL_PROMPT=0
+          git push --atomic https://github.com/SankeerthMallesh/DriftAI-VSAJ-backup.git 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
