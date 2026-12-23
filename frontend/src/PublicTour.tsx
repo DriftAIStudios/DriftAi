@@ -12,7 +12,7 @@ export default function PublicTour({onWorkspace}:{onWorkspace?:()=>void}) {
     if(onWorkspace)return 'landing'
     if(location.hash==='#questions')return 'questions'
     if(location.hash==='#methodology')return 'how-it-works'
-    return document.documentElement.dataset.layout==='signin'||location.pathname==='/signin'?'signin':'landing'
+    return location.pathname==='/signin'?'signin':'landing'
   }
   const [view,setView]=useState<AppView>(route)
   useEffect(()=>{
@@ -24,7 +24,8 @@ export default function PublicTour({onWorkspace}:{onWorkspace?:()=>void}) {
   function navigate(next:AppView){
     if(next==='simulator'&&onWorkspace)return onWorkspace()
     const hash=next==='questions'?'#questions':next==='how-it-works'?'#methodology':next==='simulator'?'#example':'#main'
-    if(!onWorkspace&&next!=='signin'&&location.hash!==hash&&['http:','https:'].includes(location.protocol))history.pushState(null,'',hash)
+    const to=next==='signin'?'/signin':'/'+hash
+    if(!onWorkspace&&location.pathname+location.hash!==to&&['http:','https:'].includes(location.protocol))history.pushState(null,'',to)
     setView(next==='simulator'?'landing':next)
     window.scrollTo(0,0)
     if(next==='simulator') requestAnimationFrame(()=>{

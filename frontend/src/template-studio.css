@@ -46,6 +46,8 @@ body:has(dialog.talk[open]){overflow:hidden}
 #root .talk-tools a.talk-open{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line,currentColor)}
 #root .talk-tools a.talk-open:hover{background:var(--raised)}
 #root .talk-tools button:enabled:hover{background:var(--raised)}
+#root .talk-tools .talk-design{padding:0 12px;box-shadow:inset 0 0 0 1px var(--line);margin-right:4px}
+#root .talk-tools .talk-design[aria-expanded=true]{background:var(--tint)}
 #root .talk-switch,#root .talk-latest{display:none}
 #root .talk-feed{grid-area:log;padding:22px clamp(16px,1.6vw,30px) 10px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #root .talk-feed:focus-visible{outline-offset:-3px}

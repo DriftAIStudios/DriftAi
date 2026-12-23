@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, Menu, Moon, RotateCcw, Sun, X } from 'lucide-react'
+import { ArrowRight, Menu, MessageCircle, Moon, Palette, RotateCcw, Sun, X } from 'lucide-react'
 import TemplateStudio from './TemplateStudio'
 import Flight from './Flight'
 import {useProgress} from './Progress'
@@ -9,8 +9,10 @@ import DriftLogo from './DriftLogo'
 import { useAuth } from './auth'
 import type { AppView, Bot, BotId } from './types'
 
-import { SHORT_ROLE } from './ui'
-import BotAvatar from './BotAvatar'
+import { ADVISORS } from './advisors'
+import AdvisorChat from './AdvisorChat'
+import { TeamStudio } from './Appearance'
+import BotAvatar, { useTeamLooks } from './BotAvatar'
 import './landing-v3.css'
 import './studio.css'
 import './tour.css'
@@ -53,8 +55,10 @@ export default function LandingPage({ bots, light, onToggleTheme, onStart, onNav
     document.getElementById('site-request')?.focus({preventScroll:true})
   }
 
-  const [selected,setSelected] = useState<BotId>('finance_bot')
-  const specialist = bots.find(b=>b.bot_id===selected) ?? bots[0]
+  const {nameOf}=useTeamLooks()
+  const [chatting,setChatting]=useState<BotId|null>(null)
+  const [editing,setEditing]=useState<BotId|null>(null)
+  const chatWith=bots.find(b=>b.bot_id===chatting)
   const study=new URLSearchParams(location.search).get('layout')==='studio' || document.documentElement.dataset.layout==='studio'
   return <div className="drift-home" data-still={paused||reduceMotion} data-layout={study?'studio':'orbit'} ref={root}>
 
@@ -102,16 +106,20 @@ export default function LandingPage({ bots, light, onToggleTheme, onStart, onNav
         </div>
       </section>
       <section id="advisors" className="home-section home-advisors" tabIndex={-1}>
-        <div className="home-section-heading"><div><h2>Meet the advisors.</h2><p>Explore the eight roles in the business workspace. Website templates run separately in your browser.</p></div></div>
-        <div className="home-advisor-grid" role="group" aria-label="Choose an advisor">
-          {bots.map(b => <button key={b.bot_id} aria-pressed={b.bot_id===selected} onClick={e=>{setSelected(b.bot_id);e.currentTarget.scrollIntoView({block:'nearest',inline:'nearest',behavior:reduceMotion?'instant':'smooth'})}} className="home-advisor">
-            <BotAvatar bot={b} size={72}/><strong>{SHORT_ROLE[b.bot_id] ?? b.name}</strong>
-          </button>)}
-        </div>
-        {specialist && <div className="spotlight">
-          <BotAvatar bot={specialist} size={152}/>
-          <div aria-live="polite"><h3>{specialist.role}</h3><p>{specialist.focus}</p></div>
-        </div>}
+        <div className="home-section-heading"><div><h2>Meet the advisors.</h2><p>Eight specialists, one job each. Chat with any of them, or change their name, colors, shape and glasses.</p></div></div>
+        <ul className="crew-grid">
+          {bots.map(b => <li key={b.bot_id} className="crew-card">
+            <BotAvatar bot={b} size={104}/>
+            <h3>{nameOf(b.bot_id)}</h3><p className="crew-role">{b.role}</p>
+            <p className="crew-job">{ADVISORS[b.bot_id].job}</p>
+            <div className="crew-actions">
+              <button type="button" className="crew-chat" aria-haspopup="dialog" onClick={()=>setChatting(b.bot_id)}><MessageCircle size={17} aria-hidden="true"/><span>Chat<span className="sr-only"> with {nameOf(b.bot_id)}</span></span></button>
+              <button type="button" className="crew-edit" aria-haspopup="dialog" aria-label={'Customize '+nameOf(b.bot_id)} title="Customize" onClick={()=>setEditing(b.bot_id)}><Palette size={18} aria-hidden="true"/></button>
+            </div>
+          </li>)}
+        </ul>
+        {chatWith&&<AdvisorChat key={chatWith.bot_id} bot={chatWith} onClose={()=>setChatting(null)} onCustomize={()=>{setChatting(null);setEditing(chatWith.bot_id)}}/>}
+        {editing&&<TeamStudio bots={bots} start={editing} onClose={()=>setEditing(null)}/>}
       </section>
       <section className="home-section home-method">
         <div><h2>Plan with your own numbers.</h2><p>Sign in to compare prices, costs and staffing. The website templates never populate a plan.</p></div>

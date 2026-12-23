@@ -2,6 +2,8 @@ import { Check, Copy, NotebookPen, Shuffle, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { NotesReply } from './notes.ts'
 import type { Bot, BotId, ChatReply, Inputs, QuickAction } from './types.ts'
+import { ADVISORS } from './advisors.ts'
+import { useTeamLooks } from './BotAvatar.tsx'
 import { BotIcon, SHORT_ROLE, botStyle, usd } from './ui.tsx'
 
 const STARTERS: Record<BotId | 'auto', string[]> = {
@@ -51,6 +53,7 @@ export default function BotBoardDock({ bots, log, waiting, target, inputs, planN
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => { list.current?.focus({preventScroll:true}) }, [target])
   const bot = bots.find(b => b.bot_id === target)
+  const { nameOf } = useTeamLooks()
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }) }, [log, waiting])
 
   return (
@@ -59,8 +62,8 @@ export default function BotBoardDock({ bots, log, waiting, target, inputs, planN
         {log.length === 0 && (
           <div className="workspace-chat-empty">
             {bot && <span className="workspace-mascot-greeting"><BotIcon bot={bot} size={108} /></span>}
-            <p className="text-2xl font-semibold tracking-tight">{bot ? bot.role : 'What are you deciding?'}</p>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-soft">{bot ? `${bot.focus}.` : `Ask about your numbers or your notes. Review suggestions before applying them to ${planName}, and Undo takes it back.`}</p>
+            <p className="text-2xl font-semibold tracking-tight">{bot ? `Hi, I’m ${nameOf(bot.bot_id)}.` : 'What are you deciding?'}</p>
+            <p className="mt-1.5 text-[13px] leading-relaxed text-soft">{bot ? `${bot.role}. ${ADVISORS[bot.bot_id].job}` : `Ask about your numbers or your notes. Review suggestions before applying them to ${planName}, and Undo takes it back.`}</p>
           </div>
         )}
         {log.map(entry => {
@@ -82,7 +85,7 @@ export default function BotBoardDock({ bots, log, waiting, target, inputs, planN
           const b = bots.find(x => x.bot_id === entry.reply.bot_id) ?? bots[0]
           return (
             <div key={entry.id} style={botStyle(b)} className={'bot workspace-reply' + (entry === log[log.length - 1] ? ' workspace-reply-arrive' : '')}>
-              <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-bot"><BotIcon bot={b} size={36} />{entry.reply.role}
+              <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium text-bot"><BotIcon bot={b} size={36} />{nameOf(b.bot_id)}, {entry.reply.role}
                 <span className="ml-auto text-xs font-normal text-faint">{entry.reply.source === 'supplied' ? 'Your figures' : entry.reply.source === 'purchases' ? 'Your purchase list' : entry.reply.source === 'evidence' ? 'Evidence' : entry.reply.source === 'clarify' ? 'Needs details' : entry.reply.source === 'reported' ? 'Your counts · local' : entry.reply.source === 'guidance' ? 'Guided suggestion' : entry.reply.source === 'device-model' ? 'On-device calculation' : entry.reply.source === 'server-model' ? 'Model calculation' : entry.reply.source === 'ai-wording' ? ('AI response · '+(entry.reply.providerName??'modeled inputs')) : 'Advisor response'}</span>
               </div>
               {entry.reply.source==='ai-wording' && <p className="text-xs text-soft">Based on plan estimates. Verify the advice before acting.</p>}
@@ -110,7 +113,7 @@ export default function BotBoardDock({ bots, log, waiting, target, inputs, planN
         {waiting === target && (
           <p className="typing flex items-center gap-1 text-[13px] text-faint" role="status">
             {bot && <span className="workspace-mascot-thinking"><BotIcon bot={bot} size={42} state="thinking"/></span>}
-            {waiting === 'auto' ? 'Checking the question' : `${bots.find(b => b.bot_id === waiting)?.role} is checking the model`}<span className="typing-dot">.</span><span className="typing-dot">.</span><span className="typing-dot">.</span>
+            {waiting === 'auto' ? 'Checking the question' : `${waiting ? nameOf(waiting) : 'Drift'} is checking the model`}<span className="typing-dot">.</span><span className="typing-dot">.</span><span className="typing-dot">.</span>
           </p>
         )}
       </div>
@@ -129,6 +132,7 @@ export default function BotBoardDock({ bots, log, waiting, target, inputs, planN
 
 export function BotSelector({ bots, target, onTarget, compact = false, previews = {} }: { previews?: Record<string, string>; bots: Bot[]; target: BotId | 'auto' | null; onTarget: (target: BotId | 'auto') => void; compact?: boolean }) {
   const strip = useRef<HTMLDivElement>(null)
+  const { nameOf } = useTeamLooks()
   useEffect(()=>{
     const el=strip.current
     const selected=el?.querySelector<HTMLElement>('[aria-pressed="true"]')
@@ -151,10 +155,10 @@ export function BotSelector({ bots, target, onTarget, compact = false, previews 
       </div>
       <div ref={strip} role="group" aria-label="Choose a specialist" className={compact ? "workspace-mobile-team" : "workspace-team-grid"}>
         {ordered.map((b, i) => (
-          <button key={b.bot_id} type="button" aria-pressed={target === b.bot_id} title={b.role} onClick={() => onTarget(b.bot_id)} style={botStyle(b)}
+          <button key={b.bot_id} type="button" aria-pressed={target === b.bot_id} title={`Chat with ${nameOf(b.bot_id)}, ${b.role}`} onClick={() => onTarget(b.bot_id)} style={botStyle(b)}
             className={`bot workspace-bot ${compact ? 'workspace-bot-tile' : i < 3 ? 'workspace-bot-tile' : 'workspace-bot-row'}`}>
             <BotIcon bot={b} size={compact ? 65 : i < 3 ? 46 : 37} />
-            <span className="min-w-0"><span className="block truncate font-medium">{SHORT_ROLE[b.bot_id] ?? b.name}</span>{!compact && i >= 3 && <span className="block truncate text-[11px] text-faint">{previews[b.bot_id] || b.role}</span>}</span>
+            <span className="min-w-0"><span className="block truncate font-medium">{compact ? SHORT_ROLE[b.bot_id] ?? b.name : nameOf(b.bot_id)}</span>{!compact && i >= 3 && <span className="block truncate text-[11px] text-faint">{previews[b.bot_id] || b.role}</span>}</span>
           </button>
         ))}
       </div>

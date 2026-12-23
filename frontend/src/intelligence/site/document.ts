@@ -7,6 +7,8 @@ import { LIMITS } from '../contracts.ts'
 import { EMAIL_RE, PHONE_RE, PRICE_RE, type Constraint } from '../context.ts'
 import { isObj, oneOf, onlyKeys, str, type Issue, type Obj } from '../json.ts'
 import { ILLUSTRATIONS, type Illustration } from './illustrations.ts'
+import { LOGO_MARKS, LOGO_SHAPES, LOGO_TONES, type Logo } from './logo.ts'
+import { ACCENT_RE, STYLES, type SiteStyle } from './theme.ts'
 
 export { ILLUSTRATIONS, type Illustration }
 
@@ -25,7 +27,11 @@ export type Palette = (typeof PALETTES)[number]
 export type SectionKind = (typeof SECTION_KINDS)[number]
 export type Artwork = (typeof ARTWORK)[number]
 
-export interface Theme { palette: Palette; display: (typeof DISPLAYS)[number]; density: (typeof DENSITIES)[number]; corners: (typeof CORNERS)[number] }
+export interface Theme { palette: Palette; display: (typeof DISPLAYS)[number]; density: (typeof DENSITIES)[number]; corners: (typeof CORNERS)[number]
+  /** A whole look: casual, professional, simple or bold (high attention). */
+  style?: SiteStyle
+  /** The person's own colour as #rrggbb, used instead of the palette's main colour. */
+  accent?: string }
 export interface Item { title: string; body: string; art?: Illustration; tag?: string; price?: string; unit?: string; photo?: string }
 export interface Link { label: string; targetId: string }
 
@@ -49,6 +55,8 @@ export interface SiteDocument {
   name: string
   purpose: string
   theme: Theme
+  /** Left out: Drift picks one that fits the business. */
+  logo?: Logo
   /** Short phrases for the moving band under the header. */
   highlights?: string[]
   page: { id: string; title: string; description: string; sections: Section[] }
@@ -57,6 +65,7 @@ export interface SiteDocument {
 export type Edit =
   | { op: 'replaceText'; targetId: string; field: 'heading' | 'body'; value: string }
   | { op: 'setTheme'; theme: Theme }
+  | { op: 'setLogo'; logo: Logo }
   | { op: 'insertSection'; afterId: string | null; section: Section }
   | { op: 'moveSection'; targetId: string; afterId: string | null }
   | { op: 'removeSection'; targetId: string }
@@ -106,12 +115,27 @@ function parseTheme(v: unknown, path: string, issues: Issue[]): Theme | undefine
     issues.push(`${path}: required object`)
     return undefined
   }
-  onlyKeys(v, ['palette', 'display', 'density', 'corners'], path, issues)
+  onlyKeys(v, ['palette', 'display', 'density', 'corners', 'style', 'accent'], path, issues)
   const palette = oneOf(v, 'palette', PALETTES, path, issues)
   const display = oneOf(v, 'display', DISPLAYS, path, issues)
   const density = oneOf(v, 'density', DENSITIES, path, issues)
   const corners = oneOf(v, 'corners', CORNERS, path, issues)
-  return palette && display && density && corners ? { palette, display, density, corners } : undefined
+  const style = oneOf(v, 'style', STYLES, path, issues, true)
+  if (v.accent !== undefined && (typeof v.accent !== 'string' || !ACCENT_RE.test(v.accent))) issues.push(`${path}.accent: must be a colour like #1f7a5c`)
+  const accent = typeof v.accent === 'string' ? v.accent.toLowerCase() : undefined
+  return palette && display && density && corners ? { palette, display, density, corners, ...(style ? { style } : {}), ...(accent ? { accent } : {}) } : undefined
+}
+
+function parseLogo(v: unknown, path: string, issues: Issue[]): Logo | undefined {
+  if (!isObj(v)) {
+    issues.push(`${path}: must be an object`)
+    return undefined
+  }
+  onlyKeys(v, ['mark', 'shape', 'tone'], path, issues)
+  const mark = oneOf(v, 'mark', LOGO_MARKS, path, issues)
+  const shape = oneOf(v, 'shape', LOGO_SHAPES, path, issues)
+  const tone = oneOf(v, 'tone', LOGO_TONES, path, issues)
+  return mark && shape && tone ? { mark, shape, tone } : undefined
 }
 
 function parseId(o: Obj, key: string, path: string, issues: Issue[]): string | undefined {
@@ -233,13 +257,14 @@ export function parseDocument(v: unknown, issues: Issue[], path = 'document'): S
     issues.push(`${path}: must be an object`)
     return undefined
   }
-  onlyKeys(v, ['schemaVersion', 'name', 'purpose', 'theme', 'highlights', 'page'], path, issues)
+  onlyKeys(v, ['schemaVersion', 'name', 'purpose', 'theme', 'logo', 'highlights', 'page'], path, issues)
   if (v.schemaVersion !== 1) issues.push(`${path}.schemaVersion: must be 1`)
   const name = str(v, 'name', path, LIMITS.maxName, issues)
   const purpose = str(v, 'purpose', path, LIMITS.maxPurpose, issues)
   checkText(name, `${path}.name`, issues)
   checkText(purpose, `${path}.purpose`, issues)
   const theme = parseTheme(v.theme, `${path}.theme`, issues)
+  const logo = v.logo === undefined ? undefined : parseLogo(v.logo, `${path}.logo`, issues)
   if (!isObj(v.page)) {
     issues.push(`${path}.page: required object`)
     return undefined
@@ -275,7 +300,7 @@ export function parseDocument(v: unknown, issues: Issue[], path = 'document'): S
     }
   }
   if (!name || !purpose || !theme || !pageId || !title || !description) return undefined
-  return { schemaVersion: 1, name, purpose, theme, ...(highlights?.length ? { highlights } : {}), page: { id: pageId, title, description, sections } }
+  return { schemaVersion: 1, name, purpose, theme, ...(logo ? { logo } : {}), ...(highlights?.length ? { highlights } : {}), page: { id: pageId, title, description, sections } }
 }
 
 /** Whole-document semantic rules, applied after every create and every edit. */
@@ -576,6 +601,11 @@ function parseEdit(v: unknown, path: string, issues: Issue[]): Edit | undefined 
       const theme = parseTheme(v.theme, `${path}.theme`, issues)
       return theme ? { op: 'setTheme', theme } : undefined
     }
+    case 'setLogo': {
+      onlyKeys(v, ['op', 'logo'], path, issues)
+      const logo = parseLogo(v.logo, `${path}.logo`, issues)
+      return logo ? { op: 'setLogo', logo } : undefined
+    }
     case 'insertSection': {
       onlyKeys(v, ['op', 'afterId', 'section'], path, issues)
       const afterId = v.afterId === null ? null : parseId(v, 'afterId', path, issues)
@@ -624,6 +654,7 @@ export type TurnResult = { ok: true; turn: BuilderTurn } | { ok: false; issues: 
 const OP_FIELDS = {
   replaceText: ['op', 'targetId', 'field', 'value'],
   setTheme: ['op', 'theme'],
+  setLogo: ['op', 'logo'],
   insertSection: ['op', 'afterId', 'section'],
   moveSection: ['op', 'targetId', 'afterId'],
   removeSection: ['op', 'targetId'],
@@ -654,6 +685,15 @@ function fixKind(sec: Record<string, unknown>, i: number, total: number): boolea
   sec.kind = kind
   if (typeof sec.layout !== 'string') sec.layout = layout
   return true
+}
+
+/** A made-up style, colour or logo choice is dropped, so the rest of a good draft still counts. */
+function fixLook(theme: unknown, holder?: Record<string, unknown>) {
+  if (isObj(theme)) {
+    if ('style' in theme && !(STYLES as readonly unknown[]).includes(theme.style)) delete theme.style
+    if ('accent' in theme && (typeof theme.accent !== 'string' || !ACCENT_RE.test(theme.accent))) delete theme.accent
+  }
+  if (holder && 'logo' in holder && !parseLogo(holder.logo, 'logo', [])) delete holder.logo
 }
 
 export function normalizeTurnShape(v: unknown): string[] {
@@ -708,6 +748,7 @@ export function normalizeTurnShape(v: unknown): string[] {
   if (v.kind === 'create' && isObj(v.document) && Array.isArray(v.document.highlights)) {
     v.document.highlights = (v.document.highlights as unknown[]).filter((h): h is string => typeof h === 'string' && !!h.trim() && h.length <= EXTRA_LIMITS.highlight).slice(0, EXTRA_LIMITS.maxHighlights)
   }
+  if (v.kind === 'create' && isObj(v.document)) fixLook(v.document.theme, v.document)
   if (v.kind === 'create' && page && Array.isArray(page.sections)) {
     let secs = page.sections.filter(isObj) as Record<string, unknown>[]
     const mixed = secs.filter((sec, i) => fixKind(sec, i, secs.length)).length
@@ -780,6 +821,7 @@ export function normalizeTurnShape(v: unknown): string[] {
       for (const k of extra) delete op[k]
       if (extra.length) notes.push(`Ignored ${extra.map(k => `"${k}"`).join(', ')} on a ${op.op} change (it has no effect there).`)
       if (op.op === 'insertSection' && isObj(op.section)) fixSection(op.section)
+      if (op.op === 'setTheme') fixLook(op.theme)
     }
     if (!Array.isArray(v.assumptions)) v.assumptions = []
   }
@@ -840,7 +882,8 @@ export const SCHEMA_GUIDE = `One JSON object, one of:
 {"kind":"clarify","question":text, optional "questions":[{"ask":short question,"options":[2-5 short tap-to-answer choices]}, 1-4 items]}
 {"kind":"unsupported","reason":text}
 DOC = {"schemaVersion":1,"name":text,"purpose":text,
- "theme":{"palette":"paper|midnight|ocean|warm|forest|rose|ink|ember","display":"sans|serif","density":"airy|compact","corners":"soft|square"},
+ "theme":{"palette":"paper|midnight|ocean|warm|forest|rose|ink|ember","display":"sans|serif","density":"airy|compact","corners":"soft|square", optional "style":"casual|professional|simple|bold", "accent":"#rrggbb"},
+ optional "logo":LOGO,
  "highlights":[3-6 short phrases, max 40 chars, shown in a moving band],
  "page":{"id":"home","title":text,"description":text,"sections":[SECTION, 3-10 items, first is hero]}}
 SECTION = {"id":ID,"kind":K,"heading":text,"layout":L, optional "eyebrow":short label above the heading, "body":text, "art":ART, "photo":PHOTO, "items":[ITEM], "link":{"label":text,"targetId":"other-section-id"}}
@@ -849,6 +892,7 @@ ITEM = {"title":text,"body":text, optional "art":ART, "photo":PHOTO, "tag":short
 PRICE = only a price the person wrote, copied exactly (a currency sign then digits), or "Free"; leave "price" out when the person gave none
 PHOTO = what a picture of this should show, max 160 chars, concrete and visual, no people's names, no text in the picture (e.g. "a scruffy dog asleep on a cream sofa while a tabby cat watches")
 ART = one built-in illustration: ${ILLUSTRATIONS.join('|')}
+LOGO = {"mark":${LOGO_MARKS.join('|')},"shape":"circle|square|arch|hexagon|none","tone":"solid|soft|outline"}
 Kinds and layouts: hero: split|centered (art, link to the most useful section) · text: editorial|centered|split (body required; split shows art beside it) · services: cards|rows (1-6 items; items may have art, tag, price, unit) · steps: numbered (2-6 items, title + body each) · pricing: cards|calculator (1-6 items, every item needs a price the person gave; calculator lets visitors add up a total) · faq: rows (1-6 items, title=question, body=answer, no link) · gallery: cards|editorial (items may have art, no link) · cta: centered|split (link required, may have art) · contact: centered|editorial (body required, no items, no link)
-OP = {"op":"replaceText","targetId":id,"field":"heading|body","value":text} | {"op":"setTheme","theme":THEME} | {"op":"insertSection","afterId":id|null,"section":SECTION} | {"op":"moveSection","targetId":id,"afterId":id|null} | {"op":"removeSection","targetId":id} | {"op":"setPhoto","targetId":id,"item":exact card title or null for the section's own picture,"value":PHOTO}
+OP = {"op":"replaceText","targetId":id,"field":"heading|body","value":text} | {"op":"setTheme","theme":THEME} | {"op":"setLogo","logo":LOGO} | {"op":"insertSection","afterId":id|null,"section":SECTION} | {"op":"moveSection","targetId":id,"afterId":id|null} | {"op":"removeSection","targetId":id} | {"op":"setPhoto","targetId":id,"item":exact card title or null for the section's own picture,"value":PHOTO}
 Headings max 120 characters, body max 800. Plain text only. Prices only if the person gave them.`

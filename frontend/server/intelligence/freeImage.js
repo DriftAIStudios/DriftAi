@@ -22,10 +22,19 @@ const TIMEOUT_MS = 45_000
 const STYLE = {
   // The subject goes first and fills the frame: at 4 steps FLUX follows the start of the prompt
   // most closely and blends extra objects into the main one.
-  photo: 'Close-up editorial photograph of that single subject, which fills the frame and is shown exactly as described, natural light, shallow depth of field, realistic, high detail',
+  // Then plain, overcast-daylight wording and matte surfaces, to keep glare and a plastic finish out.
+  photo: 'Close-up candid photograph of that single subject, which fills the frame and is shown exactly as described, soft even overcast daylight from a window, matte natural surfaces, true-to-life muted colours, ordinary imperfections, unretouched documentary photo on 35mm film',
   clay: 'Soft 3D clay-style illustration, rounded shapes, pastel colours, studio lighting, playful and friendly',
 }
 const SAFETY = 'Family-friendly. No text, no letters, no words, no logos, no watermarks, no brand names.'
+/** Wording that makes the picture model add glare, shine or a rendered look. The site's own words
+ *  still say what the picture shows; only the lighting and finish words go. */
+const GLARE = /,?\s*\b(?:(?:in|with|under|by|and|of)\s+)?(?:(?:a|an|the)\s+)?(?:(?:warm|soft|bright|golden|gentle|dramatic|late|early|afternoon|morning|evening)\s+)*(?:golden[- ]hour(?: light)?|sun ?light (?:streaming|pouring|glinting)[^,.]*|(?:sunlight|light) (?:streaming|pouring|glinting)[^,.]*|sunbeams?|sun rays?|lens flares?|glow|backlight(?:ing)?|rim light(?:ing)?|studio light(?:ing)?|cinematic light(?:ing)?|reflections?|bokeh)\b/gi
+const SHINE = /\b(?:glossy|shiny|shining|gleaming|glistening|glowing|sparkling|glittering|polished|lustrous|reflective|hyper-?realistic|ultra-?realistic|photorealistic|8k|4k|3d render(?:ed)?|cinematic)\s*/gi
+export function naturalPrompt(text) {
+  const t = text.replace(GLARE, '').replace(SHINE, '').replace(/\s+([,.])/g, '$1').replace(/([,.])(?:\s*[,.])+/g, '$1').replace(/\s{2,}/g, ' ').replace(/^[\s,.]+|[\s,.]+$/g, '')
+  return t.length >= 3 ? t : text.trim()
+}
 /** Requests we never send to the image model. Simple on purpose; the model has its own filter too. */
 const BLOCK = /\b(nude|naked|nsfw|sex|porn|gore|blood|corpse|weapon|gun|rifle|knife attack|swastika|nazi|terror|child abuse)\b/i
 
@@ -94,7 +103,7 @@ export async function handleFreeImage(request, env, deps = {}) {
   const reservation = await limiter.reserve({ userId: visitor, neurons: NEURONS_PER_IMAGE }).catch(() => ({ ok: false, reason: 'limiter_error' }))
   if (!reservation || !reservation.ok) return json(429, { ok: false, error: 'quota', reason: reservation?.reason ?? 'limit', message: 'Today’s free pictures are used up. Drift uses its built-in illustrations.' })
 
-  const prompt = `${body.prompt.trim()}. ${STYLE[body.style ?? 'photo']}. ${SAFETY}`
+  const prompt = `${(body.style ?? 'photo') === 'photo' ? naturalPrompt(body.prompt) : body.prompt.trim()}. ${STYLE[body.style ?? 'photo']}. ${SAFETY}`
   let invoked = false
   let timer
   try {

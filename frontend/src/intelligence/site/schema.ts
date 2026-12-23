@@ -5,8 +5,11 @@
  * every field, section-specific rules, ids, links and data constraints afterwards.
  */
 import { LIMITS } from '../contracts.ts'
+import { LOGO_MARKS, LOGO_SHAPES, LOGO_TONES } from './logo.ts'
+import { STYLES } from './theme.ts'
 import { CORNERS, DENSITIES, DISPLAYS, EXTRA_LIMITS, ILLUSTRATIONS, KIND_RULES, PALETTES, QUESTION_LIMITS, SECTION_KINDS } from './document.ts'
 
+const ACCENT = { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
 const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max })
 const id = { type: 'string', pattern: '^[a-z][a-z0-9-]{0,31}$' }
 
@@ -17,8 +20,17 @@ const theme = {
     display: { enum: [...DISPLAYS] },
     density: { enum: [...DENSITIES] },
     corners: { enum: [...CORNERS] },
+    style: { enum: [...STYLES] },
+    accent: ACCENT,
   },
   required: ['palette', 'display', 'density', 'corners'],
+  additionalProperties: false,
+}
+
+const logo = {
+  type: 'object',
+  properties: { mark: { enum: [...LOGO_MARKS] }, shape: { enum: [...LOGO_SHAPES] }, tone: { enum: [...LOGO_TONES] } },
+  required: ['mark', 'shape', 'tone'],
   additionalProperties: false,
 }
 
@@ -88,6 +100,7 @@ const documentWith = (sectionSchema: unknown) => ({
     name: text(LIMITS.maxName),
     purpose: text(LIMITS.maxPurpose),
     theme,
+    logo,
     highlights: { type: 'array', maxItems: EXTRA_LIMITS.maxHighlights, items: text(EXTRA_LIMITS.highlight) },
     page: {
       type: 'object',
@@ -111,6 +124,7 @@ const editWith = (section: unknown) => ({
   anyOf: [
     { type: 'object', properties: { op: { const: 'replaceText' }, targetId: id, field: { enum: ['heading', 'body'] }, value: text(LIMITS.maxBody) }, required: ['op', 'targetId', 'field', 'value'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'setTheme' }, theme }, required: ['op', 'theme'], additionalProperties: false },
+    { type: 'object', properties: { op: { const: 'setLogo' }, logo }, required: ['op', 'logo'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'insertSection' }, afterId: { anyOf: [id, { type: 'null' }] }, section }, required: ['op', 'afterId', 'section'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'moveSection' }, targetId: id, afterId: { anyOf: [id, { type: 'null' }] } }, required: ['op', 'targetId', 'afterId'], additionalProperties: false },
     { type: 'object', properties: { op: { const: 'removeSection' }, targetId: id }, required: ['op', 'targetId'], additionalProperties: false },
@@ -128,11 +142,11 @@ const turnKinds = (sectionSchema: unknown) => ({
 
 /**
  * Schema for the turns that make sense right now: with no site yet the model may only create,
- * clarify or decline; with a site it may edit, answer, clarify, decline, or (start over) create.
+ * clarify, chat or decline; with a site it may edit, answer, clarify, decline, or (start over) create.
  */
 export function builderTurnSchema(hasSite: boolean): string {
   // New site: the strict per-kind grammar. Existing site: the flat section shape (see anySection).
   const k = turnKinds(hasSite ? anySection : section)
-  const kinds = hasSite ? [k.edit, k.answer, k.clarify, k.unsupported, k.create] : [k.create, k.clarify, k.unsupported]
+  const kinds = hasSite ? [k.edit, k.answer, k.clarify, k.unsupported, k.create] : [k.create, k.clarify, k.answer, k.unsupported]
   return JSON.stringify({ anyOf: kinds })
 }

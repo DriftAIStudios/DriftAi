@@ -1,4 +1,5 @@
 import Appearance from "./Appearance"
+import { useTeamLooks } from './BotAvatar'
 import FlightDeck from "./FlightDeck"
 import { CalendarDays, MessageCircle, ArrowRight, ArrowUp, ChartSpline, FilePenLine, Users } from 'lucide-react'
 import { Sky } from './Sky'
@@ -140,7 +141,7 @@ const solve = (p: Plans): Results => {
   return { A, B, comparison: engine.compareResults(A, B) }
 }
 
-export default function App({ scope, signedIn, justCreated=false }: { scope: string; signedIn: boolean; justCreated?:boolean }) {
+export default function App({ scope, signedIn, justCreated=false, firstAdvisor='auto' }: { scope: string; signedIn: boolean; justCreated?:boolean; firstAdvisor?:BotId|'auto' }) {
   const [view, setView] = useState<AppView>(signedIn ? 'simulator' : 'landing')
   const [doc, setDoc] = useState(() => load(scope))
   const local = useMemo(() => solve(doc.plans), [doc.plans])
@@ -212,7 +213,8 @@ export default function App({ scope, signedIn, justCreated=false }: { scope: str
     window.scrollTo({top:0,behavior:'instant'})
     if (workspace==='dashboard') planHeading.current?.focus({preventScroll:true})
   },[view,workspace,openId])
-  const [target, setTarget] = useState<BotId | 'auto'>('auto')
+  const [target, setTarget] = useState<BotId | 'auto'>(firstAdvisor)
+  const { nameOf } = useTeamLooks()
   const [historyError,setHistoryError]=useState(false)
   const [threads, setThreads] = useState<Threads>(() => loadThreads(scope))
   const [pendingAction, setPendingAction] = useState<QuickAction | null>(null)
@@ -683,7 +685,7 @@ export default function App({ scope, signedIn, justCreated=false }: { scope: str
             )}
             {deleted && <p role="status" className="pop mx-auto mb-2 flex w-fit items-center gap-3 rounded-full bg-cta px-4 text-[13px] text-cta-ink">Note deleted <button type="button" onClick={() => { setNotes(all => [...all, deleted]); setOpenId(deleted.id); setDeleted(null) }} className="h-10 font-semibold underline underline-offset-4">Undo</button></p>}
             {notSaved && <p role="alert" className="mx-auto mb-2 w-fit rounded-full bg-bad-bg px-4 py-2 text-[13px] text-bad">Your browser is not saving notes. Copy anything you need before closing this page.</p>}
-            {(workspace === 'chat' || openNote) && <Composer key={target} placeholder={bot ? `Message ${bot.name}` : 'Ask about your business or notes'} busy={!!waiting} onAsk={t => void ask(t)} onRecipe={recipe} />}
+            {(workspace === 'chat' || openNote) && <Composer key={target} placeholder={bot ? `Message ${nameOf(bot.bot_id)}` : 'Ask about your business or notes'} busy={!!waiting} onAsk={t => void ask(t)} onRecipe={recipe} />}
           </div>}
         </main>
 

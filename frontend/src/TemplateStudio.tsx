@@ -1,8 +1,9 @@
 import {Suspense, lazy, useEffect, useLayoutEffect, useRef, useState} from 'react'
-import {ArrowUp, ArrowUpRight, Check, ChevronDown, Download, Pencil, X, Undo2, Redo2, Square, Maximize2, Minimize2, Monitor, Smartphone, Tablet, MessageCircle, Eye, Laptop, ExternalLink} from 'lucide-react'
+import {ArrowUp, ArrowUpRight, Check, ChevronDown, Download, Pencil, X, Undo2, Redo2, Square, Maximize2, Minimize2, Monitor, Smartphone, Tablet, MessageCircle, Eye, Laptop, ExternalLink, Palette} from 'lucide-react'
 import {fields, siteHTML, templates, thumbnail} from './siteTemplates'
 import {respond, type Page} from './siteChat'
 import DriftLogo from './DriftLogo'
+import type {Edit,SiteDocument} from './intelligence/site/document'
 import SiteBoundary from './sites/SiteBoundary'
 import './template-studio.css'
 
@@ -13,6 +14,7 @@ const SiteBuilder = import.meta.env.VITE_SITE_BUILDER_ENABLED === 'true' ? lazy(
 // The person turns it on and downloads the model explicitly; until then the local templates answer as before.
 const AI_ENABLED = import.meta.env.VITE_DRIFT_INTELLIGENCE_ENABLED === 'true'
 const loadBridge = AI_ENABLED ? () => import('./intelligence/templateBridge') : null
+const DesignPanel = AI_ENABLED ? lazy(() => import('./intelligence/ui/DesignPanel')) : null
 const TemplateAiPanel = AI_ENABLED ? lazy(() => import('./intelligence/ui/TemplateAiPanel')) : null
 
 type Question={ask:string,options:string[]}
@@ -36,7 +38,7 @@ function Questions({questions,active,send}:{questions:Question[],active:boolean,
     </div>}
   </div>
 }
-type Revision={page?:Page,id:number,anchor:string,ai?:{html:string,name:string,engine?:string}}
+type Revision={page?:Page,id:number,anchor:string,ai?:{html:string,name:string,engine?:string,doc?:SiteDocument}}
 const nameOf=(r?:Revision)=>r?.ai?.name||r?.page?.copy.name||'website'
 // Only built-in fragments can scroll a preview. No user text goes into a URL.
 function sectionForEdit(before:Page|undefined,after:Page){
@@ -91,7 +93,7 @@ function Composer({busy,send,stop,initial=false,current,engine}:{
     {target&&<button type="button" className="talk-target" onClick={cancel} aria-label="Cancel field selection">{target.field[1]}<X size={14}/></button>}
     <textarea ref={box} id={initial?'site-request':'site-followup'} rows={initial?2:1} aria-label={target?.field[1]||label}
       aria-describedby={initial?'site-disclosure':'talk-disclosure'} aria-invalid={text.length>max}
-      placeholder={target?'Type the replacement text…':initial?'Make a website for a café called Juniper…':current?'Ask for a change…':'Describe a website…'}
+      placeholder={target?'Type the replacement text…':initial?'Make a website for a café called Juniper…':current?current.ai?'Ask a question or ask for a change…':'Ask for a change…':'Describe a website…'}
       onChange={e=>target?setEdit({...target,value:e.currentTarget.value}):write(e.currentTarget.value)}
       onKeyDown={e=>{
         if(e.nativeEvent.isComposing||e.nativeEvent.keyCode===229)return
@@ -117,9 +119,10 @@ function Composer({busy,send,stop,initial=false,current,engine}:{
   </div>
 }
 
-function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcoming}:{
-  url:string,pending:string,loaded:()=>void,failed:()=>void,busy:boolean,large:boolean,toggle:()=>void,stop:()=>void,current?:Revision,upcoming?:Revision
+function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcoming,design,working}:{
+  url:string,pending:string,loaded:()=>void,failed:()=>void,busy:boolean,large:boolean,toggle:()=>void,stop:()=>void,current?:Revision,upcoming?:Revision,design:(ops:Edit[])=>void,working:boolean
 }){
+  const [designing,setDesigning]=useState(false)
   const [width,setWidth]=useState(0)
   const [space,setSpace]=useState(0)
   const frame=useRef<HTMLDivElement>(null)
@@ -165,6 +168,7 @@ function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcom
         </select><ChevronDown size={14}/>
       </label>
       <div className="talk-tools">
+        {DesignPanel&&current?.ai?.doc&&<button className="talk-design" aria-expanded={designing} onClick={()=>setDesigning(v=>!v)} title="Style, colours and logo"><Palette size={16}/><span>Design</span></button>}
         {full&&!busy&&<a className="talk-open" href={full} target="_blank" rel="noopener noreferrer" aria-label="Open full site in a new tab" title="See the whole site full size in a new tab"><ExternalLink size={16}/><span>Open full site</span></a>}
         {url&&!busy&&<a download={'drift-'+file+'-v'+current?.id+'.html'} href={url} aria-label="Export HTML" title="Download this draft as an HTML file"><Download size={16}/><span>Export HTML</span></a>}
         <button className="talk-expand" onClick={toggle} aria-label={large?'Shrink preview':'Enlarge preview'} title={large?'Shrink preview':'Enlarge preview'}>
@@ -182,6 +186,7 @@ function Preview({url,pending,loaded,failed,busy,large,toggle,stop,current,upcom
         <div aria-hidden="true"/>
         <button type="button" onClick={stop}>Stop</button>
       </div>}
+      {DesignPanel&&designing&&current?.ai?.doc&&<Suspense fallback={null}><DesignPanel doc={current.ai.doc} busy={busy||working} change={design} close={()=>setDesigning(false)}/></Suspense>}
     </div>
   </section>
 }
@@ -296,15 +301,15 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
     const ctrl=new AbortController()
     aiCtrl.current=ctrl;setAiBusy(true);show('chat')
     try{
-      const r=await bridge.aiTurn(request,ctrl.signal,fresh)
+      const r=await bridge.aiTurn(request,ctrl.signal,fresh,(!fresh&&current?.ai?.doc)||null)
       if(r.kind==='site'){
-        const pages=[...history.pages.slice(0,history.index+1),{ai:{html:r.html,name:r.name,engine:r.engine},id:++versions.current,anchor:''}].slice(-16)
+        const pages=[...history.pages.slice(0,history.index+1),{ai:{html:r.html,name:r.name,engine:r.engine,doc:r.doc},id:++versions.current,anchor:''}].slice(-16)
         render({history:{pages,index:pages.length-1},reply:r.reply})
         // Then real pictures, as their own version (undo goes back to the illustrations).
         const pics=await bridge.aiPictures(ctrl.signal,(d,t)=>setAiNote(`Making pictures… ${d} of ${t}`)).catch(()=>null)
         setAiNote('')
         if(pics&&pics.html&&!ctrl.signal.aborted){
-          const more=[...pages,{ai:{html:pics.html,name:pics.name,engine:'Drift Cloud AI + free image AI'},id:++versions.current,anchor:''}].slice(-16)
+          const more=[...pages,{ai:{html:pics.html,name:pics.name,engine:'Drift Cloud AI + free image AI',doc:pics.doc},id:++versions.current,anchor:''}].slice(-16)
           render({history:{pages:more,index:more.length-1},reply:pics.reply})
         }else if(pics&&pics.reply)say(pics.reply)
       }else if(r.kind==='questions')say(r.reply,false,undefined,r.questions)
@@ -312,12 +317,24 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
     }catch{say('Drift AI stopped unexpectedly. Nothing was changed.')}
     finally{aiCtrl.current=null;setAiBusy(false);setAiOn(bridge.aiReady());setAiCloud(bridge.aiEngine()==='cloud')}
   }
+  async function design(ops:Edit[]){
+    const doc=current?.ai?.doc
+    if(!doc||busy||!loadBridge)return
+    setAiBusy(true)
+    try{
+      const r=await (await loadBridge()).aiDesign(ops,doc)
+      if(!r)return
+      const pages=[...history.pages.slice(0,history.index+1),{ai:{html:r.html,name:r.name,engine:current.ai!.engine,doc:r.doc},id:++versions.current,anchor:''}].slice(-16)
+      render({history:{pages,index:pages.length-1},reply:r.reply})
+    }catch{say('That design change didn’t work. Nothing was changed.')}
+    finally{setAiBusy(false)}
+  }
   function send(request:string,field?:Field,fresh=false){
     if(job||aiBusy)return
     if(!field&&aiOn&&loadBridge){
       open();setRetry(null);say(request,true)
-      // A template draft can't be edited by the AI, so the first AI message starts a new site.
-      void sendAi(request,fresh||!current?.ai)
+      // A template draft can't be edited by the AI, so the AI starts its own site when asked for one.
+      void sendAi(request,fresh)
       return
     }
     open();setRetry(null);say(field?field[1]+': '+request:request,true)
@@ -386,13 +403,14 @@ export default function TemplateStudio({onVisibility}:{onVisibility:(active:bool
         </div>
         {retry&&<button className="talk-retry" onClick={()=>render(retry)}>Try again</button>}
         {job&&<p role="status" className="talk-working">Preparing your preview…</p>}
-        {aiBusy&&<p role="status" className="talk-working">{aiCloud?'Writing your site…':'Writing your site on this device… this can take a minute.'}</p>}
+        {aiBusy&&<p role="status" className="talk-working">{aiCloud?'Thinking…':'Thinking on this device… this can take a minute.'}</p>}
       </div>
-      {hasPreview&&<Preview url={url} current={current} upcoming={job?.history.pages[job.history.index]} pending={pending} busy={!!job} loaded={()=>commit(pending)} failed={()=>abort(true)} stop={()=>abort()}
+      {hasPreview&&<Preview url={url} current={current} upcoming={job?.history.pages[job.history.index]} pending={pending} busy={!!job} loaded={()=>commit(pending)} failed={()=>abort(true)} stop={()=>abort()} design={ops=>void design(ops)} working={aiBusy}
         large={view==='large'} toggle={()=>show(view==='large'?'preview':'large')}/>}
       <footer>
         {view==='preview'&&latest&&!latest.user&&<button className="talk-latest" aria-live="polite" onClick={()=>switchView('chat')}><DriftLogo showWordmark={false} size={18}/><span>{latest.text}</span></button>}
         {current?.page&&!busy&&!retry&&history.pages.length===1&&<div className="talk-hints"><button onClick={()=>send(current.page!.shade==='dark'?'Make it light':'Make it dark')}>{current.page.shade==='dark'?'Make it light':'Make it dark'}</button><button onClick={()=>send('What are the colors?')}>Show colors</button></div>}
+        {aiOn&&!busy&&<div className="talk-hints">{(current?.ai?['What would you improve?','Make it more professional','Try another logo']:['What can you do?','Help me plan my website']).map(t=><button key={t} onClick={()=>send(t)}>{t}</button>)}</div>}
         {TemplateAiPanel&&aiPanel&&!aiOn&&<Suspense fallback={null}><TemplateAiPanel/></Suspense>}
         <Composer current={current} busy={busy} send={send} stop={stopAll} engine={aiOn?(aiCloud?'Drift Cloud AI':'On-device AI'):undefined}/>
         <p id="talk-disclosure">{aiNote?aiNote:aiOn?(aiCloud?'Drift Cloud AI · Messages go to the cloud model · Export before leaving':'On-device AI · Nothing leaves this device · Export before leaving'):'Local templates · No AI or publishing · Export before leaving'}

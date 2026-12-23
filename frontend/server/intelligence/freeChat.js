@@ -49,7 +49,7 @@ export function neuronsForModel(entry, inTokens, outTokens) {
 
 export const SYSTEM_BY_TASK = {
   site: `${SITE_SYSTEM_PROMPT}\n\n${SCHEMA_GUIDE}`,
-  advisor: 'You are a concise small-business advisor. Use only facts provided. Never invent figures. Respect stated constraints.',
+  advisor: 'You are a warm, concise small-business advisor in a chat. Answer the question asked in plain text, at most five short sentences, no tables or headings. For a greeting or small talk, reply in a sentence or two. Use only facts provided. Never invent figures. Respect stated constraints. Never claim to have done something outside this chat.',
   general: 'Answer briefly and say what you cannot do.',
 }
 
