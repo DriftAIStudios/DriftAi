@@ -381,13 +381,22 @@ export function keepSupportedFaq(doc: SiteDocument, supplied: string): string[] 
 
 const BOAST = /^(?:fast|faster|quick|speedy|expert|experienced|skilled|certified|trusted|gentle|precise|precision|meticulous|professional|premium|best|top[- ]quality|world[- ]class|award[- ]winning)\s+(?=\S)/i
 /** Claims that are puffery wherever they sit in a sentence ("with premium shampoo"). */
-const PUFF = /\b(an?\s+)?(premium|professional|expert|experienced|certified|precise|meticulous|world[- ]class|top[- ]quality|award[- ]winning|state[- ]of[- ]the[- ]art)\s+(?=([a-z]))/gi
+const PUFF = /\b(an?\s+)?(premium|professional|expert|experienced|skilled|talented|certified|precise|meticulous|world[- ]class|top[- ]quality|award[- ]winning|state[- ]of[- ]the[- ]art)\s+(?=([a-z]))/gi
+/** Vague promises tacked onto the end of a clause ("complete the work with precision"). */
+const PROMISE = /,?\s+(?:with (?:precision|care and precision|expert care|expertise)|quickly and (?:discreetly|reliably|efficiently)|quickly|discreetly|flawlessly|perfectly|to perfection)(?=\s*(?:[.,;!?]|$))/gi
+/** Staff the model invents ("Our skilled seamstresses complete..."). Only plural nouns, so the
+ *  verb after them still agrees once the phrase becomes "we". */
+const STAFF = /\b(our)\s+(?:[a-z-]+\s+){0,2}?(seamstresses|tailors|technicians|mechanics|groomers|stylists|barbers|chefs|cooks|bakers|baristas|experts|specialists|craftsmen|craftspeople|artisans|staff members|team members)\b/gi
+/** Highlights that only praise ("Wedding dress perfection") say nothing the person gave. */
+const PRAISE = /\b(?:perfection|perfect|flawless|ultimate|unmatched|unbeatable|exceptional|superior|finest)\b/i
 const undash = (t: string) => t.replace(/^\s*\u2014\s*/, '').replace(/\s*\u2014\s*$/, '').replace(/\s*\u2014\s*/g, ', ').replace(/,\s*,/g, ',')
 
 /** Copy rules a model keeps slipping on, fixed in place: no em dashes anywhere on the page
  *  ("Just stop by, no phone needed"), no boast word leading a label or sentence ("Fast flat-tyre
- *  fixes" becomes "Flat-tyre fixes") and no puffery inside one ("with premium shampoo" becomes
- *  "with shampoo"), unless the person used that word themselves. */
+ *  fixes" becomes "Flat-tyre fixes"), no puffery inside one ("with premium shampoo" becomes
+ *  "with shampoo"), no vague promise on the end ("with precision", "quickly and discreetly"),
+ *  no invented staff ("Our skilled seamstresses complete" becomes "We complete"), no praise-only
+ *  highlight and no badge the person didn't give, unless the person used those words themselves. */
 export function tidyCopy(doc: SiteDocument, supplied: string): void {
   const said = supplied.toLowerCase()
   const unpuff = (t: string) => {
@@ -400,15 +409,26 @@ export function tidyCopy(doc: SiteDocument, supplied: string): void {
     // A dropped word that opened a sentence leaves the next one in lower case.
     return out === t ? t : out.replace(/(^|[.!?]\s+)([a-z])/g, (_, lead: string, c: string) => lead + c.toUpperCase())
   }
+  const unclaim = (t: string) => {
+    let out = t.replace(PROMISE, m => (said.includes(m.replace(/^,?\s+/, '').toLowerCase()) ? m : ''))
+    out = out.replace(STAFF, (m, our: string, who: string) => (said.includes(who.toLowerCase()) ? m : our[0] === 'O' ? 'We' : 'we'))
+    return out
+  }
   const label = (t: string) => {
     const m = t.match(BOAST)
-    if (!m || said.includes(m[0].trim().toLowerCase())) return unpuff(undash(t))
-    const rest = unpuff(undash(t.slice(m[0].length)))
+    if (!m || said.includes(m[0].trim().toLowerCase())) return unpuff(unclaim(undash(t)))
+    const rest = unpuff(unclaim(undash(t.slice(m[0].length))))
     return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : t
   }
+  const saidWords = new Set(faqWords(supplied))
+  const yours = (t: string) => faqWords(t).some(w => saidWords.has(w))
   doc.page.title = undash(doc.page.title)
   doc.page.description = label(doc.page.description)
-  if (doc.highlights) doc.highlights = doc.highlights.map(label)
+  if (doc.highlights) {
+    const hs = doc.highlights.map(label)
+    const plain = hs.filter(h => { const w = h.match(PRAISE)?.[0]; return !w || said.includes(w.toLowerCase()) })
+    doc.highlights = plain.length >= 2 ? plain : hs
+  }
   for (const x of doc.page.sections) {
     x.heading = label(x.heading)
     if (x.eyebrow) x.eyebrow = label(x.eyebrow)
@@ -418,7 +438,8 @@ export function tidyCopy(doc: SiteDocument, supplied: string): void {
     for (const it of x.items ?? []) {
       it.title = label(it.title)
       it.body = label(it.body)
-      if (it.tag) it.tag = label(it.tag)
+      // A badge such as "Standard" or "Most popular" is a claim; keep it only if it is the person's.
+      if (it.tag) { const tag = label(it.tag); if (yours(tag)) it.tag = tag; else delete it.tag }
     }
   }
 }

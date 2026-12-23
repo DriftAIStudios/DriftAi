@@ -215,3 +215,30 @@ test('a layout name sent as the section type is put back; a banner without a hea
   normalizeTurnShape(w)
   assert.equal(w.document.page.sections[0].heading, 'Needle & Hem')
 })
+
+const needleSaid = 'Make a website for a clothing alterations shop called Needle & Hem on Market Lane. We do hemming, taking in, zip replacement and wedding dress alterations. Trouser hemming is $18. Open Monday to Friday, 10am to 6pm, and Saturday 10am to 2pm. Phone 555-0188.'
+
+test('invented staff, vague promises, praise-only highlights and stray badges are tidied out', async () => {
+  const { tidyCopy } = await import('../../src/intelligence/site/document.ts')
+  const d = spokeDoc()
+  d.highlights = ['Hemming', 'Zip replacement', 'Wedding dress perfection', 'Market Lane location']
+  const svc = d.page.sections[1].items!
+  svc[0].tag = 'Standard'
+  svc[1].tag = 'Hemming'
+  svc[0].body = 'Replace broken or missing zippers quickly and discreetly.'
+  const steps = d.page.sections.find(s => s.kind === 'steps')!.items!
+  steps[0].body = 'Our skilled seamstresses complete the work with precision.'
+  steps[1].body = 'Then our team members check it, and we call you.'
+  tidyCopy(d, needleSaid)
+  assert.deepEqual(d.highlights, ['Hemming', 'Zip replacement', 'Market Lane location'])
+  assert.equal(svc[0].tag, undefined)
+  assert.equal(svc[1].tag, 'Hemming')
+  assert.equal(svc[0].body, 'Replace broken or missing zippers.')
+  assert.equal(steps[0].body, 'We complete the work.')
+  assert.equal(steps[1].body, 'Then we check it, and we call you.')
+  // The person's own words stay.
+  const own = spokeDoc()
+  own.page.sections.find(s => s.kind === 'steps')!.items![0].body = 'Our tailors finish it quickly.'
+  tidyCopy(own, 'Our tailors finish alterations quickly.')
+  assert.equal(own.page.sections.find(s => s.kind === 'steps')!.items![0].body, 'Our tailors finish it quickly.')
+})
